@@ -1,0 +1,100 @@
+Bedford Watch library
+
+Each file here is one game as a bare score: seven standard tags, the moves, and the result. No annotations or comments were kept, except clock comments where the source has them.
+
+Games 01 to 23 take their moves from the player files published by PGN Mentor (https://www.pgnmentor.com/players/), which hold game scores without clocks. The tags were rewritten to the seven standard ones. Each entry names the player file the score was read from.
+
+01-immortal-game                    Anderssen.pgn
+02-evergreen-game                   Anderssen.pgn
+03-opera-game                       Morphy.pgn
+04-lasker-bauer                     Lasker.pgn (the longer of two copies of this game in the file)
+05-steinitz-von-bardeleben          Steinitz.pgn
+06-rotlewi-rubinstein               Rubinstein.pgn (the shorter of two copies of this game in the file)
+07-lasker-capablanca                Lasker.pgn
+08-capablanca-marshall              Marshall.pgn
+09-capablanca-tartakower            Capablanca.pgn
+10-alekhine-capablanca-game-34      Alekhine.pgn
+11-botvinnik-capablanca             Botvinnik.pgn
+12-game-of-the-century              Fischer.pgn
+13-botvinnik-tal-game-6             Tal.pgn
+14-spassky-bronstein                Spassky.pgn
+15-fischer-spassky-game-6           Fischer.pgn
+16-karpov-kasparov-game-16          Kasparov.pgn
+17-short-timman                     Short.pgn
+18-deep-blue-kasparov-1996-game-1   Kasparov.pgn
+19-deep-blue-kasparov-1997-game-6   Kasparov.pgn
+20-kasparov-topalov                 Kasparov.pgn
+21-carlsen-anand-game-5             Carlsen.pgn
+22-carlsen-karjakin-game-10         Carlsen.pgn
+23-carlsen-nepomniachtchi-game-6    Carlsen.pgn
+
+Games 24 to 27 are broadcast games with a clock on most moves. They come from the Lichess broadcast PGN exports, and the broadcast games with clocks come from Lichess under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). The tags were cut to the seven standard ones. The year in each Date tag is kept and the day and month are left unknown, because the broadcast Date tags are not reliable. If you share these four files, you share them under the same license.
+
+24-ding-gukesh-game-14              https://lichess.org/api/broadcast/n3yHJI5Y.pgn (FIDE World Championship 2024, round 14)
+25-gukesh-ding-game-1               https://lichess.org/api/broadcast/n3yHJI5Y.pgn (FIDE World Championship 2024, round 1)
+26-caruana-nakamura-2026            https://lichess.org/api/broadcast/BLA70Vds.pgn (FIDE Candidates 2026 Open, round 1)
+27-duda-rapport-2022                https://lichess.org/api/broadcast/kAvAGI7N.pgn (FIDE Candidates 2022, round 1)
+
+Games 28 to 86 take their moves from the same PGN Mentor player files, read on 2026-11-28 and 2026-11-29. Each score was replayed move by move and compared ply for ply with a second source, the move list on Wikipedia (the English article, or for four games the German article on the game). Where the two carried a different year, the Date tag keeps the PGN Mentor year, and the Date of the Polish Immortal is left unknown because sources give 1928, 1930 and 1935. The tags were cut to the seven standard ones, and Event, Site and player names were written out in plain form.
+
+28-mcdonnell-labourdonnais-1834              McDonnell.pgn (checked against Wikipedia)
+29-paulsen-morphy-1857                       Morphy.pgn (checked against Wikipedia)
+30-pillsbury-lasker-st-petersburg-1895       Lasker.pgn (checked against German Wikipedia)
+31-bogoljubow-alekhine-hastings-1922         Alekhine.pgn (checked against German Wikipedia)
+32-capablanca-bernstein-1911                 Capablanca.pgn (checked against German Wikipedia)
+33-capablanca-marshall-1913                  Capablanca.pgn (checked against Wikipedia)
+34-saemisch-nimzowitsch-1923                 Nimzowitsch.pgn (checked against Wikipedia)
+35-capablanca-spielmann-1928                 Capablanca.pgn (checked against Wikipedia)
+36-alekhine-nimzowitsch-1930                 Nimzowitsch.pgn (checked against Wikipedia)
+37-menchik-euwe-hastings-1931                Euwe.pgn (checked against Wikipedia)
+38-khan-menchik-hastings-1931                SultanKhan.pgn (checked against Wikipedia)
+39-polish-immortal                           Najdorf.pgn (checked against Wikipedia)
+40-wcc-1886-game-1-zukertort-steinitz        Zukertort.pgn (checked against Wikipedia)
+41-wcc-1921-game-5-capablanca-lasker         Lasker.pgn (checked against Wikipedia)
+42-wcc-1921-game-14-lasker-capablanca        Lasker.pgn (checked against Wikipedia)
+43-wcc-1935-game-26-euwe-alekhine            Euwe.pgn (checked against Wikipedia)
+44-wcc-1951-game-22-bronstein-botvinnik      Botvinnik.pgn (checked against Wikipedia)
+45-wcc-1957-game-6-smyslov-botvinnik         Botvinnik.pgn (checked against Wikipedia)
+46-wcc-1960-game-1-tal-botvinnik             Botvinnik.pgn (checked against Wikipedia)
+47-wcc-1966-petrosian-spassky-game-10        Spassky.pgn (checked against Wikipedia)
+48-wcc-1972-game-1-spassky-fischer           Spassky.pgn (checked against Wikipedia)
+49-wcc-1972-game-3-spassky-fischer           Spassky.pgn (checked against Wikipedia)
+50-wcc-1972-game-5-spassky-fischer           Spassky.pgn (checked against Wikipedia)
+51-wcc-1972-game-8-fischer-spassky           Spassky.pgn (checked against Wikipedia)
+52-wcc-1972-game-11-spassky-fischer          Spassky.pgn (checked against Wikipedia)
+53-wcc-1972-game-13-spassky-fischer          Spassky.pgn (checked against Wikipedia)
+54-wcc-1978-game-32-karpov-korchnoi          Karpov.pgn (checked against Wikipedia)
+55-wcc-1986-game-22-kasparov-karpov          Karpov.pgn (checked against Wikipedia)
+56-wcc-2008-game-3-kramnik-anand             Kramnik.pgn (checked against Wikipedia)
+57-wcc-2008-game-6-anand-kramnik             Kramnik.pgn (checked against Wikipedia)
+58-wcc-2010-game-2-anand-topalov             Anand.pgn (checked against Wikipedia)
+59-wcc-2010-game-12-topalov-anand            Anand.pgn (checked against Wikipedia)
+60-wcc-2012-game-8-anand-gelfand             Anand.pgn (checked against Wikipedia)
+61-wcc-2013-game-6-anand-carlsen             Carlsen.pgn (checked against Wikipedia)
+62-wcc-2013-game-9-anand-carlsen             Carlsen.pgn (checked against Wikipedia)
+63-wcc-2014-game-6-carlsen-anand             Carlsen.pgn (checked against Wikipedia)
+64-wcc-2014-game-11-carlsen-anand            Carlsen.pgn (checked against Wikipedia)
+65-wcc-2016-game-16-carlsen-karjakin         Carlsen.pgn (checked against Wikipedia)
+66-wcc-2018-game-15-carlsen-caruana          Carlsen.pgn (checked against Wikipedia)
+67-karpov-andersson-1975                     Karpov.pgn (checked against Wikipedia)
+68-nezhmetdinov-tal-1961                     Tal.pgn (checked against Wikipedia)
+69-polugaevsky-tal-1969                      Tal.pgn (checked against Wikipedia)
+70-r-byrne-fischer-1963                      Fischer.pgn (checked against Wikipedia)
+71-ivanchuk-yusupov-1991                     Ivanchuk.pgn (checked against German Wikipedia)
+72-aronian-anand-2013                        Anand.pgn (checked against Wikipedia)
+73-kramnik-aronian-2018                      Kramnik.pgn (checked against Wikipedia)
+74-sargissian-hou-2008                       Hou.pgn (checked against Wikipedia)
+75-hou-muzychuk-2016-game-2                  Muzychuk.pgn (checked against Wikipedia)
+76-hou-muzychuk-2016-game-6                  Muzychuk.pgn (checked against Wikipedia)
+77-hou-muzychuk-2016-game-9                  Muzychuk.pgn (checked against Wikipedia)
+78-kasparov-world-1999                       Kasparov.pgn (checked against Wikipedia)
+79-deep-blue-kasparov-1996-game-6            Kasparov.pgn (checked against Wikipedia)
+80-deep-blue-kasparov-1997-game-1            Kasparov.pgn (checked against Wikipedia)
+81-anand-bologan-2000                        Anand.pgn (checked against Wikipedia)
+82-anand-leko-2005                           Anand.pgn (checked against Wikipedia)
+83-timman-kasparov-1985                      Kasparov.pgn (checked against Wikipedia)
+84-carlsen-ding-2019-playoff                 Carlsen.pgn (checked against Wikipedia)
+85-fritz-kasparov-2003-game-2                Kasparov.pgn (checked against Wikipedia)
+86-kasparov-fritz-2003-game-3                Kasparov.pgn (checked against Wikipedia)
+
+Moves are facts, and these files claim no copyright in them. The PGN Mentor files are free to download, and no redistribution grant was found on their page.

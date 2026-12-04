@@ -1,0 +1,21 @@
+.DS_Store
+.build/
+*.xcuserstate
+DerivedData/
+research/motion-doctrine-digest.md
+research/motion-values-raw.md
+research/design-layer-digest-*.md
+research/nymzo/*.jpg
+research/nymzo/*.png
+research/nymzo/*.webp
+build/
+
+# iOS build products
+iOS/build/
+iOS/*.xcodeproj/xcuserdata/
+iOS/*.xcodeproj/project.xcworkspace/xcuserdata/
+__pycache__/
+dist/
+
+# Pictures the tests and scripts/snapshots.sh draw
+prototype/out/
