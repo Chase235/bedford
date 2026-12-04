@@ -133,7 +133,7 @@ final class GameFinderRowsView: OverlayView {
     override func accessibilityChildren() -> [Any]? { nil }
 }
 
-/// Find a famous game: one field over the whole library, filtered as typed. Return opens the selected game through
+/// Find a classic game: one field over the whole library, filtered as typed. Return opens the selected game through
 /// the viewing permit, and Escape closes.
 final class GameFinderCard: OverlayCardView, OverlayCard {
     let model: AppModel
@@ -143,7 +143,7 @@ final class GameFinderCard: OverlayCardView, OverlayCard {
     private let separator = QuietLayer()
     var onOpenGame: ((String) -> Void)?
 
-    static let title = "Find a famous game"
+    static let title = "Find a classic game"
     static let hint = "Search by player, event or year"
 
     init(model: AppModel) {

@@ -66,7 +66,7 @@ extension RailBuilder {
         }
         let library = themed(libraryItems(model).map(\.item), model, prefix: "watch:")
         let byID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let finder = CommandID.findFamousGame.shortcut.map { "Find a famous game  " + $0.display }
+        let finder = CommandID.findFamousGame.shortcut.map { "Find a classic game  " + $0.display }
         var sections: [(OverviewGroup, [RailItem])] = []
         switch model.watchChip {
         case .thisMonth:

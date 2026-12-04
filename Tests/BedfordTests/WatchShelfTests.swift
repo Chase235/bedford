@@ -130,7 +130,7 @@ struct WatchShelfPickTests {
 @MainActor
 @Suite("Watch's list as a shelf")
 struct WatchShelfRailTests {
-    @Test("The Watch page shows This month as one container of twelve, with Find a famous game as its hint")
+    @Test("The Watch page shows This month as one container of twelve, with Find a classic game as its hint")
     func thisMonth() async {
         let model = await shelfModel()
         model.railView = .watch
@@ -142,7 +142,7 @@ struct WatchShelfRailTests {
         #expect(groups.map(\.title) == ["This month"])
         #expect(items.count == 12 && groups.first?.count == 12)
         #expect(items.allSatisfy { $0.opens == .watch && $0.mark == nil && $0.number == nil })
-        #expect(groups.first?.hint == "Find a famous game  Shift-Cmd-F")
+        #expect(groups.first?.hint == "Find a classic game  Shift-Cmd-F")
     }
 
     @Test("The date comes through the model's clock: the month holds still and the next month differs")
@@ -445,7 +445,7 @@ struct CopyGameTests {
 }
 
 @MainActor
-@Suite("Find a famous game")
+@Suite("Find a classic game")
 struct GameFinderTests {
     private func entries(_ count: Int) -> [GameFinderEntry] {
         (0..<count).map {
@@ -493,14 +493,14 @@ struct GameFinderTests {
     @Test("The command opens the finder over the whole library, and Return opens the selected game through the permit")
     func opens() async throws {
         let model = await shelfModel()
-        #expect(model.command(.findFamousGame)?.title == "Find a famous game")
+        #expect(model.command(.findFamousGame)?.title == "Find a classic game")
         #expect(model.command(.findFamousGame)?.shortcut?.display == "Shift-Cmd-F")
         let stage = OverlayStillRig.stage(model, ink: OverlayInk(.graphite))
         await model.run(.findFamousGame)
         #expect(await eventually { stage.overlays.presented == .findFamous })
         let card = try #require(stage.overlays.card as? GameFinderCard)
         #expect(card.list.rows.count == 30)
-        #expect(card.accessibilityLabel() == "Find a famous game")
+        #expect(card.accessibilityLabel() == "Find a classic game")
         card.type("white17")
         #expect(card.list.rows.map(\.id) == ["g017"])
         let field = try #require(card.openingFocus as? NSTextField)

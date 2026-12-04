@@ -20,7 +20,7 @@
   <img src="docs/kasparov-topalov.webp" alt="Bedford playing Kasparov v Topalov, 1999. The rook takes on d4, and each check lights the squares from the checking piece to the king.">
 </picture>
 
-<p align="center"><sub>Kasparov v Topalov, 1999, in Watch. 86 famous games come with the app.</sub></p>
+<p align="center"><sub>Kasparov v Topalov, 1999, in Watch. 86 classic games come with the app.</sub></p>
 
 ## Every game on one page
 

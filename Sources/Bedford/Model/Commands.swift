@@ -129,7 +129,7 @@ extension CommandID {
         case .nextMarked: "Next mistake"
         case .previousMarked: "Previous mistake"
         case .keepGame: "Keep this game"
-        case .findFamousGame: "Find a famous game"
+        case .findFamousGame: "Find a classic game"
         case .copyGame: "Copy full notation"
         case .showGames: "Show Games"
         case .showWatch: "Show Watch"
