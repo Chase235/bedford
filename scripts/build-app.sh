@@ -23,8 +23,17 @@ for bundle in "$(dirname "$bin")"/*.bundle; do
     [ -d "$bundle" ] && cp -R "$bundle" "$app/Contents/Resources/"
 done
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# macOS shrinks an icon that has only an icns onto a gray or black plate. The compiled Icon Composer package fills the
+# tile. actool comes with Xcode, so a Mac with only the command line tools keeps the icns.
+if xcrun --find actool >/dev/null 2>&1; then
+    icon="$(mktemp -d)"
+    xcrun actool "$root/Resources/AppIcon.icon" --compile "$icon" --platform macosx --minimum-deployment-target 26.0 \
+        --app-icon AppIcon --output-partial-info-plist "$icon/partial.plist" --output-format human-readable-text >/dev/null
+    cp "$icon/Assets.car" "$icon/AppIcon.icns" "$app/Contents/Resources/"
+    rm -rf "$icon"
+fi
 
-version="${BEDFORD_VERSION:-0.2.0}"
+version="${BEDFORD_VERSION:-0.2.1}"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -35,6 +44,7 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundleDisplayName</key><string>Bedford</string>
     <key>CFBundleExecutable</key><string>Bedford</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${version}</string>
     <key>CFBundleVersion</key><string>1</string>

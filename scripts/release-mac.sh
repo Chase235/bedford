@@ -10,11 +10,11 @@
 #   2. A team API key with Developer access, from appstoreconnect.apple.com/access/integrations/api, then
 #      xcrun notarytool store-credentials bedford-notary --key ~/Downloads/AuthKey_*.p8
 #
-# BEDFORD_VERSION sets the version (default 0.2.0). --unsigned makes a local test image that is not for sharing.
+# BEDFORD_VERSION sets the version (default 0.2.1). --unsigned makes a local test image that is not for sharing.
 set -euo pipefail
 root="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$root"
-version="${BEDFORD_VERSION:-0.2.0}"
+version="${BEDFORD_VERSION:-0.2.1}"
 unsigned=false
 [ "${1:-}" = "--unsigned" ] && unsigned=true
 
@@ -39,9 +39,13 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
+# The window's layout, from installer-window.sh. Its picture is found by the volume's name, so the name stays "Bedford".
+mkdir "$stage/.background"
+cp Resources/Installer/board.tiff "$stage/.background/board.tiff"
+cp Resources/Installer/DS_Store "$stage/.DS_Store"
 dmg="dist/Bedford-$version-arm64$($unsigned && echo -test || true).dmg"
 rm -f "$dmg"
-hdiutil create -volname "Bedford $version" -srcfolder "$stage" -ov -format UDZO -fs APFS "$dmg" >/dev/null
+hdiutil create -volname Bedford -srcfolder "$stage" -ov -format UDZO -fs APFS "$dmg" >/dev/null
 
 if ! $unsigned; then
     codesign --force --timestamp --sign "$identity" "$dmg"
