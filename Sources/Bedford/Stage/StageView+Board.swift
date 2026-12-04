@@ -37,7 +37,8 @@ extension StageView: BoardDelegate {
     // MARK: Escape
 
     /// One Escape lets go of one thing, nearest first: a question the status line asks, what the board holds, typed
-    /// letters, a placed move, a premove. With nothing to let go, and in Review, Watch and a puzzle, it shows all games.
+    /// letters, a placed move, a premove, then focus. With nothing to let go, and in Review, Watch and a puzzle, it shows
+    /// all games.
     public func handleEscape() {
         guard !overlayIsOpen else { return }
         if model.leaveAsk {
@@ -73,6 +74,10 @@ extension StageView: BoardDelegate {
                 Task { await model.setPremove(nil) }
                 return
             }
+        }
+        if model.focusIsOn {
+            model.leaveFocus()
+            return
         }
         Task { await run(.openOverview) }
     }
@@ -180,7 +185,7 @@ extension StageView: BoardDelegate {
             guard inGame else { return false }
             return returnKey(down: down, isRepeat: isRepeat)
         case 53:
-            guard down else { return true }
+            guard down, !isRepeat else { return true }
             handleEscape()
             return true
         case 51, 117:
@@ -261,12 +266,13 @@ extension StageView: BoardDelegate {
         } else {
             stops.append(.board)
             stops += statusLine.buttons.filter(\.isEnabled).map { .view($0) }
+            if focusIsLaidOut { return stops + [.view(leaveFocus)] }
             if !column.isHidden {
                 stops += column.focusStops.map { .view($0) }
                 stops.append(.record)
                 stops += record.foot.focusStops.map { .view($0) }
             }
-            stops += [header.swatches, header.turn].map { .view($0) }
+            stops += [header.swatches, header.turn, header.focus].map { .view($0) }
         }
         stops.append(.view(header.search))
         if model.railIsShown {

@@ -35,8 +35,8 @@ extension AppModel {
         if asksBeforeLeaving({ [self] in _ = await openGame(id: id) }) { return false }
         openGeneration += 1
         let mine = openGeneration
-        await closeGame()
-        closeReplay(announcing: nil)
+        let swap = await swapBoard()
+        defer { swap.end() }
         let secondsLeft = list.games.first { $0.id == id }?.secondsLeft
         let source = await factory.live(
             id: id, side: row.side, secondsLeft: secondsLeft, readAt: listStatus.lastRead ?? clock.now()
@@ -56,8 +56,8 @@ extension AppModel {
         if asksBeforeLeaving({ [self] in _ = await openLocalGame(side: side, start: start) }) { return true }
         openGeneration += 1
         let mine = openGeneration
-        await closeGame()
-        closeReplay(announcing: nil)
+        let swap = await swapBoard()
+        defer { swap.end() }
         let source = await factory.local(start: start, side: side)
         guard mine == openGeneration else {
             await source.close()
@@ -233,6 +233,7 @@ extension AppModel {
             result: snap.result, isAbortable: snap.isAbortable, kind: snap.kind,
             reviewNote: snap.result == nil || viewing != nil ? nil : reviewNotice
         )
+        state.statusRests = snap.isQuiet && statusNote == nil && typed.isEmpty && viewing == nil
         showTriedLine(in: &state, snap: snap, viewing: viewing)
         play = state
         addWordsToPlay(snap, viewing: viewing)

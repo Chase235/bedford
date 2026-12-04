@@ -100,9 +100,14 @@ public final class AppModel {
     public internal(set) var surface: Surface = .overview {
         didSet {
             if case .puzzle = surface {} else if puzzles.run != nil { puzzles.clear() }
+            if surface == .overview, boardSwaps == 0 { leaveFocus() }
             if surface.screenName != oldValue.screenName { Telemetry.screen(surface.screenName) }
         }
     }
+    /// One board and nothing else (spec/09-features/focus.md).
+    public internal(set) var focusIsOn = false
+    /// Openings under way. Each closes one board before the next, and focus stays on between the two.
+    @ObservationIgnored var boardSwaps = 0
     public var railView: RailView = .games
     public internal(set) var boardThemes: [String: BoardTheme] = [:]
     public internal(set) var defaultBoardTheme: BoardTheme = .slate
@@ -126,6 +131,7 @@ public final class AppModel {
     public internal(set) var viewRequest: ViewRequest?
     public internal(set) var soundIsOn = true
     public internal(set) var dockBadgeIsOn = true
+    public internal(set) var menuBarIsOn = false
     public internal(set) var isFullScreen = false
     public internal(set) var railIsHidden = false
     public internal(set) var recordIsHidden = false
@@ -262,13 +268,13 @@ public final class AppModel {
 
     /// Calm is the sidebar hidden and nothing else. Full screen does not change it.
     public var mode: WindowMode { railIsHidden ? .calm : .windowed }
-    public var railIsShown: Bool { !railIsHidden }
+    public var railIsShown: Bool { !railIsHidden && !focusIsOn }
     /// Moves is wanted: a game is open, the sidebar shows and the player has not put Moves away. The sidebar's own
     /// height can still draw it hidden.
     public var recordIsShown: Bool { railIsShown && !recordIsHidden && surface != .overview }
 
     /// Calm drops ratings and taken pieces from the strips.
-    public var stripsShowDetails: Bool { mode == .windowed }
+    public var stripsShowDetails: Bool { mode == .windowed && !focusIsOn }
 
     public func footLine(at now: ContinuousClock.Instant) -> String { listStatus.foot(at: now) }
 

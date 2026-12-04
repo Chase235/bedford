@@ -10,16 +10,19 @@ final class PageHeaderView: NSView {
     let chips = ChipBar(frame: .zero)
     let swatches = ThemeSwatches(frame: .zero)
     let turn = CanvasButton(style: .plain)
+    let focus = CanvasButton(style: .plain)
     let search = CanvasButton(style: .field)
     private let titleLayer = TextLayer()
     private let metaLayer = TextLayer()
     private var shownKey: String?
+    private var focusWidth: CGFloat = 32
     var scale: CGFloat = 2 { didSet { if scale != oldValue { update() } } }
     var reduceMotion = false {
         didSet {
             chips.reduceMotion = reduceMotion
             swatches.reduceMotion = reduceMotion
             turn.reduceMotion = reduceMotion
+            focus.reduceMotion = reduceMotion
             search.reduceMotion = reduceMotion
         }
     }
@@ -30,11 +33,12 @@ final class PageHeaderView: NSView {
         wantsLayer = true
         layer?.addSublayer(titleLayer)
         layer?.addSublayer(metaLayer)
-        for view in [chips, swatches, turn, search] as [NSView] { addSubview(view) }
+        for view in [chips, swatches, turn, focus, search] as [NSView] { addSubview(view) }
         search.set(icon: .magnifyingGlass, title: "Search commands", key: CommandID.palette.shortcut?.display)
         search.onPress = { [weak model] in Task { @MainActor in await model?.run(.palette) } }
         turn.set(icon: .arrowsDownUp, title: nil, tip: "Turn the board round, " + (CommandID.flipBoard.shortcut?.display ?? ""))
         turn.onPress = { [weak model] in model?.flipBoard() }
+        focus.onPress = { [weak model] in model?.toggleFocus() }
         swatches.onChoose = { [weak model] theme in model?.setBoardTheme(theme) }
         chips.onSelect = { [weak self] index in self?.choose(index) }
     }
@@ -121,7 +125,7 @@ final class PageHeaderView: NSView {
         let name = title
         let width = RailFonts.width(name, font: Canvas.title)
         titleLayer.set(name, font: Canvas.title, color: tokens.cg(.text), scale: scale)
-        titleLayer.place(x: 0, centerY: 34, width: min(width, max(0, bounds.width - 480)))
+        titleLayer.place(x: 0, centerY: 34, width: min(width, max(0, bounds.width - 484 - focusWidth)))
         metaLayer.isHidden = meta == nil
         if let meta {
             metaLayer.set(meta, font: RailFonts.data, color: tokens.cg(.textFaint), scale: scale)
@@ -139,6 +143,7 @@ final class PageHeaderView: NSView {
         }
         swatches.isHidden = !showsBoard
         turn.isHidden = !showsBoard
+        focus.isHidden = !showsBoard
         let key = model.boardThemeKey
         swatches.glides = key == shownKey
         swatches.theme = model.currentBoardTheme
@@ -154,6 +159,13 @@ final class PageHeaderView: NSView {
         let size = ThemeSwatches.size
         swatches.frame = CGRect(x: search.frame.minX - 16 - size.width, y: 16, width: size.width, height: size.height)
         turn.frame = CGRect(x: swatches.frame.minX - 8 - 32, y: 18, width: 32, height: 32)
+        // A narrow window keeps the icon and drops the words, so the game's title has room.
+        let named = bounds.width >= 860
+        focus.set(
+            icon: .arrowsOut, title: named ? CommandID.focus.title : nil,
+            tip: CommandID.focus.title + ", " + (CommandID.focus.shortcut?.display ?? ""))
+        focusWidth = ceil(focus.fittingWidth)
+        focus.frame = CGRect(x: turn.frame.minX - 4 - focusWidth, y: 18, width: focusWidth, height: 32)
         chips.frame = CGRect(x: -Canvas.chipPad, y: 56, width: max(chips.fittingWidth, 10), height: Canvas.chipHeight)
     }
 }

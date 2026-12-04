@@ -472,6 +472,8 @@ extension BoardView {
     }
 
     public override func keyDown(with event: NSEvent) {
+        // Escape lets go of one thing a press, so a held key stops at the first.
+        if event.keyCode == 53, event.isARepeat { return }
         if !handleKey(code: event.keyCode, flags: event.modifierFlags, characters: event.charactersIgnoringModifiers) {
             super.keyDown(with: event)
         }

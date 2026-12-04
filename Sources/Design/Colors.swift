@@ -99,7 +99,7 @@ public struct ColorTokens: Sendable, Hashable {
     /// measured 1.007 to 1 against Lichess's. The accent stays gold because on the Mac it tints the board's last move
     /// and nothing else. Source: research/reports/Bedford mobile design language.md.
     public static let graphite = ColorTokens(
-        bg: SRGB(hex: 0x090D10), grid: SRGB(hex: 0x1F2329), surface: SRGB(hex: 0x101418),
+        bg: SRGB(hex: 0x090D10), grid: SRGB(hex: 0x292E34), surface: SRGB(hex: 0x101418),
         surfaceRaised: SRGB(hex: 0x181C21), surfaceLifted: SRGB(hex: 0x20252A), rowHover: SRGB(hex: 0x181C21),
         hairline: SRGB(hex: 0x272C31), hairlineActive: SRGB(hex: 0x33393E),
         text: SRGB(hex: 0xEAEDF0), textDim: SRGB(hex: 0xA8AFB5), textFaint: SRGB(hex: 0x878E96),

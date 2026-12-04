@@ -37,6 +37,8 @@ enum TakenSprites {
 public final class StripView: NSView {
     public private(set) var state: StripState?
     public var showsDetails = true { didSet { if showsDetails != oldValue { relayout() } } }
+    /// Focus keeps the clock and leaves the name out.
+    public var clockOnly = false { didSet { if clockOnly != oldValue { relayout() } } }
     public var appearanceTokens: Design.Appearance = .graphite { didSet { if appearanceTokens != oldValue { redraw() } } }
     public var scale: CGFloat = 2 { didSet { if scale != oldValue { redraw() } } }
     public var now: @MainActor () -> ContinuousClock.Instant = { .now }
@@ -132,7 +134,7 @@ public final class StripView: NSView {
         let name = (nameLayer.string as? String) ?? ""
         let whole = Faces.width(name, TypeRoles.name)
         // Beside the status line's buttons a cut name reads as another word, so it goes whole or not at all.
-        showsName = reservedRight == 0 || whole <= available
+        showsName = !clockOnly && (reservedRight == 0 || whole <= available)
         let nameWidth = showsName ? min(whole, available) : 0
         nameLayer.isHidden = !showsName
         nameLayer.frame = CGRect(x: 0, y: ((size.height - nameLine) / 2).rounded(.down), width: nameWidth, height: nameLine)

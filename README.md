@@ -24,7 +24,7 @@
 
 ## Every game on one page
 
-Each game in progress is a small board, with the time left and whose move it is. Cmd-J opens the next one that needs yours.
+Each game in progress is a small board, with the time left and whose move it is. Cmd-J opens the next one that needs yours. Turn on the menu bar icon in Settings, and the games waiting for you are there without opening the window.
 
 <img src="docs/games.webp" alt="The Games page, with a challenge to answer, four games on your move and four waiting on the opponent.">
 
@@ -33,6 +33,12 @@ Each game in progress is a small board, with the time left and whose move it is.
 In a correspondence game you place your move on the board first. Return sends it and Escape takes it back. Before you send, keep moving pieces for both sides to try the line.
 
 <img src="docs/move.webp" alt="A correspondence game with the queen placed on d2, and the Send and Take back move buttons under the board.">
+
+## Focus Mode
+
+Cmd-Return puts the board alone on the full screen. Send and Take back come up when you place a move, and Escape brings everything back.
+
+<img src="docs/focus.webp" alt="Focus Mode, with only the board, a placed move, and the Send and Take back move buttons under it.">
 
 ## Puzzles without an account
 

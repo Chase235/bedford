@@ -111,6 +111,7 @@ struct RailGridTests {
     @Test("The Games page shows the challenge as a line and the eight games as tiles, the frame on the first game")
     func eightGames() async {
         let harness = await started()
+        #expect(await eventually { harness.model.rows.contains { $0.group == .challenges } })
         let panel = overview(harness)
         #expect(panel.content.items.filter { $0.kind == .game }.count == 8)
         #expect(panel.content.items.first?.kind == .challenge && panel.grid.isRow(0))

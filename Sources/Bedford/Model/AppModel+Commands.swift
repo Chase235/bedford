@@ -21,7 +21,9 @@ extension AppModel {
         let inGame: Bool = { if case .game = surface { return play != nil } else { return false } }()
         let inReplay = replay != nil
         switch id {
-        case .newGame, .palette, .settings, .toggleSound, .toggleRail, .toggleRecord, .openFile: return true
+        case .newGame, .palette, .settings, .toggleSound, .openFile: return true
+        case .toggleRail, .toggleRecord: return !focusIsOn
+        case .focus: return focusIsOn || boardIsUp
         case .showGames, .showWatch, .showPuzzles: return true
         case .readList: return canRead
         case .findGame: return isSignedIn && archive.isOn
@@ -37,9 +39,9 @@ extension AppModel {
         case .sendMove: return has(.send) || play?.typed.unique != nil
         case .takeBackMove: return has(.takeBackMove)
         case .playPause: return replay?.mode == .watch
-        case .evaluate: return replay?.mode == .review && replay?.isEvaluating == false && replay?.depth?.isAnalysing != true
+        case .evaluate: return !focusIsOn && replay?.mode == .review && replay?.isEvaluating == false && replay?.depth?.isAnalysing != true
         case .stopEvaluation: return replay?.isEvaluating == true || replay?.evaluation != nil || replay?.depth?.isAnalysing == true
-        case .analyseGame: return replay?.mode == .review
+        case .analyseGame: return !focusIsOn && replay?.mode == .review
         case .nextMarked: return replay.flatMap { $0.depth?.nextMarked(after: $0.ply) } != nil
         case .previousMarked: return replay.flatMap { $0.depth?.previousMarked(before: $0.ply) } != nil
         case .offerDraw: return has(.offerDraw)
@@ -85,6 +87,7 @@ extension AppModel {
         case .previousGame: await openNextGame(reversed: true)
         case .openRow1, .openRow2, .openRow3, .openRow4, .openRow5, .openRow6, .openRow7, .openRow8, .openRow9:
             if let number = id.rowNumber { await openRow(number: number) }
+        case .focus: toggleFocus()
         case .toggleRail: toggleRail()
         case .toggleRecord: toggleRecord()
         case .flipBoard: flipBoard()

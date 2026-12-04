@@ -37,6 +37,7 @@ final class AppPresence {
     private let shell: StageWindow
     private let badge: BadgeFollower
     private let notifier: SystemNotifier?
+    private var menuBar: MenuBarItem?
     private var isReady = false
     private var waitingTarget: String?
 
@@ -47,6 +48,8 @@ final class AppPresence {
         notifier = model.isDemo ? nil : SystemNotifier.make()
         model.installNotifier(notifier) { [weak model] in NSApp.isActive && model?.windowIsVisible == true }
         notifier?.onOpen = { [weak self] in self?.open($0) }
+        menuBar = MenuBarItem(model: model, open: { [weak self] in self?.open($0) }, show: { [weak self] in self?.bringForward() })
+        menuBar?.follow()
     }
 
     func showWindow() {
@@ -62,15 +65,19 @@ final class AppPresence {
 
     func clearBadge() { badge.clear() }
 
+    private func bringForward() {
+        if shell.window.isMiniaturized { shell.window.deminiaturize(nil) }
+        showWindow()
+        NSApp.activate()
+    }
+
     private func open(_ target: String) {
         guard isReady else {
             waitingTarget = target
             return
         }
         waitingTarget = nil
-        if shell.window.isMiniaturized { shell.window.deminiaturize(nil) }
-        showWindow()
-        NSApp.activate()
+        bringForward()
         Task { await model.openAnnounced(target) }
     }
 }

@@ -27,6 +27,7 @@ extension StageView {
         let surface = model.surface
         let leaving = shownBoardID
         takeAskRequest()
+        layOutFocus()
         syncPanels()
         boardView.soundMuted = !model.soundIsOn
         var showsBoard = false
@@ -84,6 +85,7 @@ extension StageView {
         let askToSignIn = surface == .overview && model.railView == .games && Self.needsSignIn(model.session)
         signedOut.isHidden = !askToSignIn
         overview.isHidden = askToSignIn
+        showFocus()
         travelSync(leaving: leaving, surface: surface, showsBoard: showsBoard)
         hasSynced = true
         lastSurface = surface
@@ -91,7 +93,10 @@ extension StageView {
         placeStatusLine()
         updateBoardRing()
         wireKeyLoop()
-        if showsBoard { keepFocusOnBoard() }
+        if showsBoard {
+            if let window, window.firstResponder === window { focusPending = true }
+            keepFocusOnBoard()
+        }
     }
 
     /// The bar stands beside the board only while Review holds an evaluation, and goes the moment it does not.
@@ -112,6 +117,7 @@ extension StageView {
         let g = geometry
         let origin = contentOrigin
         func moved(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: origin.x, dy: origin.y) }
+        if focusIsLaidOut { return placeFocusLine() }
         let gap = StageMetrics.textGap
         let left = bottomStrip.naturalWidth
         let needed = statusLine.requiredWidth
@@ -265,6 +271,10 @@ extension StageView {
             guard let self else { return }
             self.pendingStatus = nil
             self.statusLine.apply(content, arrival: !self.reduceMotion)
+            if self.focusIsLaidOut {
+                self.showFocus()
+                self.placeStatusLine()
+            }
         }
         pendingStatus = (content, cancel)
     }

@@ -21,6 +21,10 @@ public final class StageView: NSView {
 
     public let boardView: BoardView
     let dotGrid = DotGridView(frame: .zero)
+    let leaveFocus = CanvasButton(style: .outline)
+    var focusIsLaidOut = false
+    var focusLineShows = false
+    var clocksNeedArming = false
     let header: PageHeaderView
     let column: GameColumnView
     let coordinates = CoordinatesView(frame: .zero)
@@ -109,6 +113,7 @@ public final class StageView: NSView {
         railContainer.addSubview(rail)
         overviewContainer.addSubview(overview)
         overviewContainer.addSubview(signedOut)
+        installFocus()
         addSubview(overlays)
         layer?.addSublayer(boardRing)
         boardRing.isHidden = true
@@ -202,10 +207,10 @@ public final class StageView: NSView {
 
     var reduceMotion: Bool { reduceMotionOverride ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    private func relayout() {
+    func relayout() {
         landTravel()
         let area = contentArea
-        geometry = StageLayout.make(content: area.size)
+        geometry = focusIsLaidOut ? StageLayout.focus(content: area.size) : StageLayout.make(content: area.size)
         contentOrigin = area.origin
         let g = geometry
         CATransaction.begin()
@@ -219,6 +224,7 @@ public final class StageView: NSView {
         evaluationBar.frame = moved(g.evaluationBar)
         placeBoardRing()
         topStrip.frame = moved(g.topStrip)
+        placeLeaveFocus(in: area)
         placeStatusLine()
         header.frame = moved(g.header)
         column.frame = moved(g.column)
@@ -281,6 +287,8 @@ public final class StageView: NSView {
         dotGrid.scale = scale
         header.scale = scale
         header.reduceMotion = reduceMotion
+        leaveFocus.scale = scale
+        leaveFocus.reduceMotion = reduceMotion
         column.scale = scale
         column.reduceMotion = reduceMotion
         for strip in [topStrip, bottomStrip] {

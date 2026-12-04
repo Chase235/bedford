@@ -13,7 +13,7 @@ enum Snapshot {
         "overview", "overview-watch", "overview-puzzles", "game", "placed", "sent", "trying", "realtime-low", "ended", "review", "review-evaluated", "review-analysed",
         "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "signed-out", "calm",
         "moves-hidden", "full-screen", "turned", "settings-notify", "puzzle", "chat", "opponent-gone", "opponent",
-        "archive", "engine-game", "watch-shelf", "travel-half", "challenge-armed", "overview-empty", "palette-closed", "puzzle-missed",
+        "archive", "engine-game", "watch-shelf", "travel-half", "focus", "focus-placed", "focus-clocks", "challenge-armed", "overview-empty", "palette-closed", "puzzle-missed",
     ] + SnapshotMoves.states + [SnapshotFilm.state]
 
     /// States that need no game in progress, so the lock opens Review and Watch.
@@ -118,6 +118,13 @@ enum Snapshot {
             stage.sync()
             stage.layoutSubtreeIfNeeded()
             return stage.previewTravel(at: 0.5, of: "dm1lowtm")
+        case "focus", "focus-placed", "focus-clocks":
+            guard await open(state == "focus-clocks" ? "dm0rapid" : "dm1lowtm", model) else { return false }
+            model.toggleFocus()
+            guard state == "focus-placed" else { return true }
+            guard let move = model.play?.board.position.move(san: "Qd2") else { return false }
+            await model.place(move)
+            return await settle { model.play?.board.placedMove != nil }
         case "placed", "sent":
             guard await open("dm1lowtm", model), let move = model.play?.board.position.move(san: "Qd2") else { return false }
             await model.place(move)

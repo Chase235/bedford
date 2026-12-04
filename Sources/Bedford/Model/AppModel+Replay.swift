@@ -95,8 +95,8 @@ extension AppModel {
             return refuse(refusal, id: id, subject: subject)
         }
         openGeneration += 1
-        await closeGame()
-        closeReplay(announcing: nil)
+        let swap = await swapBoard()
+        defer { swap.end() }
         for _ in 0..<3 {
             switch await lock.viewingPermit(for: record, at: clock.now()) {
             case .failure(let refusal):

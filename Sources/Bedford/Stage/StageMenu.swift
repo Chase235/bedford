@@ -92,6 +92,7 @@ public final class StageMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     private func viewMenu() -> NSMenu {
         let m = NSMenu()
+        m.addItem(commandItem(.focus))
         m.addItem(commandItem(.toggleRail))
         m.addItem(commandItem(.toggleRecord))
         m.addItem(commandItem(.flipBoard))
@@ -208,6 +209,7 @@ public final class StageMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         for (id, item) in items {
             if let title = model.command(id)?.title { item.title = title }
         }
+        items[.focus]?.title = model.focusIsOn ? "Leave focus" : "Focus Mode"
         items[.toggleRail]?.title = model.railIsHidden ? "Show the sidebar" : "Hide the sidebar"
         items[.toggleRecord]?.title = model.recordIsHidden ? "Show Moves" : "Hide Moves"
         items[.toggleSound]?.title = model.soundIsOn ? "Sound off" : "Sound on"

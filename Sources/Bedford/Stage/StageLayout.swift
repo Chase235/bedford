@@ -93,6 +93,23 @@ public enum StageLayout {
         return max(Metrics.minSquare, Int(min(tall, wide) / 9))
     }
 
+    /// The board alone, centered, with a strip of clear field above and below it for the clocks and the line.
+    public static func focus(content raw: CGSize) -> StageGeometry {
+        var g = make(content: raw)
+        let width = Int(g.content.width), height = Int(g.content.height)
+        let strip = Int(Metrics.strip), gap = Int(Metrics.gap)
+        let q = max(Metrics.minSquare, min(height - 2 * (strip + 2 * gap), width - 2 * Int(StageMetrics.pageInset)) / 9)
+        let side = 9 * q, half = q / 2
+        let x = (width - side) / 2, y = (height - side) / 2
+        func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
+        g.square = q
+        g.module = rect(x, y, side, side)
+        g.board = rect(x + half, y + half, 8 * q, 8 * q)
+        g.topStrip = rect(x, y - gap - strip, side, strip)
+        g.bottomStrip = rect(x, y + side + gap, side, strip)
+        return g
+    }
+
     public static func make(content raw: CGSize) -> StageGeometry {
         let content = CGSize(width: raw.width.rounded(.down), height: raw.height.rounded(.down))
         let grid = Metrics.grid(content: content)

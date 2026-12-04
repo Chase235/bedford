@@ -109,6 +109,8 @@ public struct PlayState: Sendable, Hashable {
     /// The line being tried past the game's own moves, while there is one.
     public var tried: TriedLineState?
     public var words = FootWords()
+    /// The status line only says whose move it is, so focus leaves it out.
+    public var statusRests = false
 }
 
 enum Presenter {

@@ -143,9 +143,15 @@ class CanvasControl: NSView {
 
 /// pli's dot grid: 1.5 pt dots on a 16 pt pitch in `grid`, on `bg`, counted from the top left. It takes no clicks.
 final class DotGridView: NSView {
+    private let grid = QuietLayer()
+    var scale: CGFloat = 2 { didSet { if scale != oldValue { rebuild() } } }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        grid.isOpaque = true
+        layer?.addSublayer(grid)
+        rebuild()
     }
 
     @available(*, unavailable)
@@ -153,12 +159,15 @@ final class DotGridView: NSView {
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override var wantsUpdateLayer: Bool { true }
 
-    var scale: CGFloat = 2 { didSet { if scale != oldValue { needsDisplay = true } } }
+    override func layout() {
+        super.layout()
+        grid.frame = bounds
+    }
 
-    override func updateLayer() {
-        let pitch: CGFloat = 16, dot: CGFloat = 1.5
+    /// One pitch square with a dot at its middle, which the compositor repeats, so a resize redraws nothing.
+    private func rebuild() {
+        let pitch: CGFloat = 16, dot = 1.5 * scale
         let side = max(1, Int((pitch * scale).rounded()))
         guard let ctx = CGContext(
             data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
@@ -168,11 +177,11 @@ final class DotGridView: NSView {
         ctx.setFillColor(Canvas.tokens.bg.cgColor())
         ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
         ctx.setFillColor(Canvas.tokens.grid.cgColor())
-        let d = dot * scale, middle = CGFloat(side) / 2
-        ctx.fillEllipse(in: CGRect(x: middle - d / 2, y: middle - d / 2, width: d, height: d))
+        let middle = CGFloat(side) / 2
+        ctx.fillEllipse(in: CGRect(x: middle - dot / 2, y: middle - dot / 2, width: dot, height: dot))
         guard let tile = ctx.makeImage() else { return }
-        let image = NSImage(cgImage: tile, size: NSSize(width: pitch, height: pitch))
-        layer?.backgroundColor = NSColor(patternImage: image).cgColor
+        grid.contentsScale = scale
+        grid.backgroundColor = NSColor(patternImage: NSImage(cgImage: tile, size: NSSize(width: pitch, height: pitch))).cgColor
     }
 }
 

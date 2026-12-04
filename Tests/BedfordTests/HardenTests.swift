@@ -178,6 +178,8 @@ struct FocusHardenTests {
         stage.moveFocus(backwards: false)
         #expect(window.firstResponder === stage.header.turn)
         stage.moveFocus(backwards: false)
+        #expect(window.firstResponder === stage.header.focus)
+        stage.moveFocus(backwards: false)
         #expect(window.firstResponder === stage.header.search)
         stage.moveFocus(backwards: false)
         #expect(window.firstResponder === stage.rail && stage.rail.hasKeyboardFocus)

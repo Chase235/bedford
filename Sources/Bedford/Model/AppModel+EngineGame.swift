@@ -91,8 +91,8 @@ extension AppModel {
         if let words = await engineGameRefusal() { return words }
         openGeneration += 1
         let mine = openGeneration
-        await closeGame()
-        closeReplay(announcing: nil)
+        let swap = await swapBoard()
+        defer { swap.end() }
         // Closing a game changes what the lock holds, so the permit the engine runs under is asked for after it.
         let permit: PracticePermit
         switch await lock.practicePermit(at: clock.now()) {

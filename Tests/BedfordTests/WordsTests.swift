@@ -182,7 +182,7 @@ struct ChatTests {
     func settingsRow() async throws {
         let harness = Harness.make()
         let card = SettingsCard(model: harness.model, settings: OverlaySettings(defaults: nil))
-        #expect(card.tabStops.count == 12)
+        #expect(card.tabStops.count == 13)
         card.perform(chat: false)
         #expect(harness.model.words.chatIsOn == false)
         card.perform(chat: true)

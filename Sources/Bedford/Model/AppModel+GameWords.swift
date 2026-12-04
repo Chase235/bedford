@@ -155,6 +155,7 @@ extension AppModel {
             if quiet {
                 let name = snap.players[snap.playerSide.opposite]?.name ?? "Your opponent"
                 state.statusLine = WordsText.away(name: name, seconds: away.seconds, canClaim: canClaim)
+                state.statusRests = false
             }
         }
         if state != play { play = state }

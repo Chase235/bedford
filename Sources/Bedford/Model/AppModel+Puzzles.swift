@@ -34,8 +34,8 @@ extension AppModel {
     func openPuzzle(_ puzzle: Puzzle) async -> ReplayOutcome {
         if asksBeforeLeaving({ [self] in _ = await openPuzzle(puzzle) }) { return .refused(AskWords.leave) }
         openGeneration += 1
-        await closeGame()
-        closeReplay(announcing: nil)
+        let swap = await swapBoard()
+        defer { swap.end() }
         let desk = puzzles
         desk.run = PuzzleRun(puzzle: puzzle)
         desk.viewPly = nil

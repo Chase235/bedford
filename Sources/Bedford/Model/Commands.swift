@@ -47,7 +47,7 @@ public struct Shortcut: Sendable, Hashable {
 public enum CommandID: String, Sendable, Hashable, CaseIterable {
     case newGame, palette, settings, readList, openOverview, nextGame, previousGame
     case openRow1, openRow2, openRow3, openRow4, openRow5, openRow6, openRow7, openRow8, openRow9
-    case toggleRail, toggleRecord, flipBoard, toggleSound, nextBoardTheme, nextView, previousView
+    case focus, toggleRail, toggleRecord, flipBoard, toggleSound, nextBoardTheme, nextView, previousView
     case stepBack, stepForward, stepToStart, stepToEnd
     case sendMove, takeBackMove, playPause, evaluate, stopEvaluation
     case offerDraw, askTakeback, resign, abort
@@ -90,6 +90,7 @@ extension CommandID {
         case .openRow7: "Open game 7"
         case .openRow8: "Open game 8"
         case .openRow9: "Open game 9"
+        case .focus: "Focus Mode"
         case .toggleRail: "Hide or show the sidebar"
         case .toggleRecord: "Hide or show Moves"
         case .flipBoard: "Turn the board round"
@@ -155,6 +156,7 @@ extension CommandID {
         case .openRow7: Shortcut("7", .command)
         case .openRow8: Shortcut("8", .command)
         case .openRow9: Shortcut("9", .command)
+        case .focus: Shortcut("return", .command)
         case .toggleRail: Shortcut("s", .command)
         case .toggleRecord: Shortcut("l", .command)
         case .flipBoard: Shortcut("f", .option)

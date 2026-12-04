@@ -24,7 +24,7 @@ for bundle in "$(dirname "$bin")"/*.bundle; do
 done
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 
-version="${BEDFORD_VERSION:-0.1.0}"
+version="${BEDFORD_VERSION:-0.2.0}"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

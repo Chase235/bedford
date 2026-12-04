@@ -10,6 +10,13 @@ public final class StageWindow: NSObject, NSWindowDelegate {
     public let stage: StageView
     public let menu: StageMenu
     private let model: AppModel
+    private var focusWatch: ModelWatch?
+    /// Focus put the window in full screen, so leaving focus takes it out.
+    private var focusTookScreen = false
+    private var isChangingScreen = false
+    private var changeBegan = false
+    var isFull: () -> Bool = { false }
+    var toggleFull: () -> Void = {}
 
     public init(model: AppModel, size: CGSize = CGSize(width: 1512, height: 944)) {
         self.model = model
@@ -32,6 +39,41 @@ public final class StageWindow: NSObject, NSWindowDelegate {
         stage.autoresizingMask = [.width, .height]
         window.backgroundColor = stage.backgroundColor
         window.appearance = NSAppearance(named: .darkAqua)
+        isFull = { [weak window] in window?.styleMask.contains(.fullScreen) == true }
+        toggleFull = { [weak window] in window?.toggleFullScreen(nil) }
+        focusWatch = ModelWatch(read: { [weak model] in _ = model?.focusIsOn }, onChange: { [weak self] in self?.followFocus() })
+    }
+
+    /// Takes the window full screen for focus, and gives it back as it was. AppKit ignores a change asked for during
+    /// another, so one asked for then waits for the change to land.
+    func followFocus() {
+        guard !isChangingScreen else { return }
+        if model.focusIsOn, !isFull() {
+            focusTookScreen = true
+            changeScreen()
+        } else if !model.focusIsOn, isFull(), focusTookScreen {
+            changeScreen()
+        } else if !model.focusIsOn, !isFull() {
+            focusTookScreen = false
+        }
+    }
+
+    /// Asks once and waits for the change. AppKit can drop a request without a word, and then leaving is asked for again.
+    private func changeScreen() {
+        isChangingScreen = true
+        changeBegan = false
+        toggleFull()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, isChangingScreen, !changeBegan else { return }
+            isChangingScreen = false
+            if !model.focusIsOn { followFocus() }
+        }
+    }
+
+    /// AppKit can drop a change asked for inside its own callback, so it is asked for on the next turn.
+    private func followFocusNext() {
+        Task { @MainActor [weak self] in self?.followFocus() }
     }
 
     public func show() {
@@ -66,8 +108,37 @@ public final class StageWindow: NSObject, NSWindowDelegate {
         model.setWindowVisible(window.occlusionState.contains(.visible))
     }
 
-    public func windowDidEnterFullScreen(_ notification: Notification) { model.setFullScreen(true) }
-    public func windowDidExitFullScreen(_ notification: Notification) { model.setFullScreen(false) }
+    public func windowWillEnterFullScreen(_ notification: Notification) {
+        isChangingScreen = true
+        changeBegan = true
+    }
+
+    public func windowDidEnterFullScreen(_ notification: Notification) {
+        isChangingScreen = false
+        model.setFullScreen(true)
+        followFocusNext()
+    }
+
+    /// The player left full screen by hand, which ends focus. Leaving focus ended it already.
+    public func windowWillExitFullScreen(_ notification: Notification) {
+        isChangingScreen = true
+        changeBegan = true
+        focusTookScreen = false
+        model.leaveFocus()
+    }
+
+    public func windowDidExitFullScreen(_ notification: Notification) {
+        isChangingScreen = false
+        model.setFullScreen(false)
+        followFocusNext()
+    }
+
+    public func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        isChangingScreen = false
+        focusTookScreen = false
+    }
+
+    public func windowDidFailToExitFullScreen(_ window: NSWindow) { isChangingScreen = false }
 
     public func windowWillClose(_ notification: Notification) {
         model.setWindowVisible(false)
