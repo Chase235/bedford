@@ -165,16 +165,15 @@ struct AppLivePathTests {
         ])
     }
 
-    @Test("A sheet that fails to start and also calls back resumes once, and the first answer stands")
+    @Test("A wait answered twice resumes once, and the first answer stands")
     func oneResume() async {
         let url = URL(string: "app.bedford://oauth?code=abc&state=xyz")!
-        await #expect(throws: SignInError.failed("The sign-in sheet would not open.")) {
+        await #expect(throws: SignInError.failed("The Lichess page would not open.")) {
             _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, any Error>) in
                 let resume = OneResume(continuation)
-                let completion = WebSignIn.completion(resuming: resume)
-                resume(.failure(SignInError.failed("The sign-in sheet would not open.")))
-                completion(url, nil)
-                DispatchQueue.global().async { completion(nil, nil) }
+                resume(.failure(SignInError.failed("The Lichess page would not open.")))
+                resume(.success(url))
+                DispatchQueue.global().async { resume(.success(url)) }
             }
         }
     }

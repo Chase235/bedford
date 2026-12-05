@@ -154,7 +154,7 @@ extension AppModel {
         let cloud = CloudEvaluator(transport: QueueCloudTransport(queue: queue))
         let engine = Engine(executableURL: engineURL())
         let services = AppServices(
-            signIn: WebSignIn(anchor: { NSApp.keyWindow }), evaluation: EvaluationService(cloud: cloud, engine: engine),
+            signIn: WebSignIn(), evaluation: EvaluationService(cloud: cloud, engine: engine),
             cloud: cloud, files: PanelFileChooser(anchor: { NSApp.keyWindow }), notes: FileNotes()
         )
         let model = AppModel(

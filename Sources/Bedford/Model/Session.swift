@@ -1,5 +1,4 @@
 import AppKit
-import AuthenticationServices
 import Foundation
 import Lichess
 import Synchronization
@@ -13,7 +12,7 @@ public enum SessionState: Sendable, Hashable {
     case unreachable
 }
 
-/// What the system sheet hands back. The state Bedford sent comes back beside the one Lichess returned.
+/// What the return link carries. The state Bedford sent comes back beside the one Lichess returned.
 public struct SignInGrant: Sendable, Hashable {
     public var code: String
     public var verifier: String
@@ -41,24 +40,24 @@ public struct SignInGrant: Sendable, Hashable {
 }
 
 public enum SignInError: Error, Sendable, Hashable {
-    /// The player closed the sheet.
+    /// The player cancelled, in Bedford or on the Lichess page.
     case cancelled
     case failed(String)
 }
 
-/// Where the sheet opens: Lichess's sign-in, or its sign-up form for a player with no account yet.
+/// Where the Lichess page opens: its sign-in, or its sign-up form for a player with no account yet.
 public enum SignInStart: Sendable, Hashable {
     case signIn, createAccount
 }
 
-/// The system sheet and the redirect. Views start it and tests fake it.
+/// The Lichess page and its return link. Views start it and tests fake it.
 public protocol SignInFlow: Sendable {
     func authorize(config: LichessConfig) async throws -> SignInGrant
     func authorize(config: LichessConfig, start: SignInStart) async throws -> SignInGrant
-    /// Ends a sign-in that is waiting, as closing the sheet does.
+    /// Ends a sign-in that is waiting.
     func cancel() async
-    /// A return link that reached the app outside the sheet, as it does when a new player confirms their email in
-    /// their own browser. True when it belonged to the sign-in in progress and finished it.
+    /// The return link, which reaches the app through `application(_:open:)`. True when it belonged to the sign-in in
+    /// progress and finished it.
     func deliver(_ link: URL) async -> Bool
 }
 
@@ -93,15 +92,16 @@ final class SignInWait: Sendable {
     func cancel() { resume(.failure(SignInError.cancelled)) }
 }
 
-/// The real flow. The system sheet is never opened in tests, and nothing here runs before there is a Lichess account.
+/// The real flow: Lichess's authorize page in the player's own browser, finished by the app.bedford return link that
+/// reaches the app through `application(_:open:)` and `deliver`. The system sheet this replaced handed the page to a
+/// Chromium default browser that never opened it (5 December 2026). Tests hand in `open`; the app opens the browser.
 @MainActor
-public final class WebSignIn: NSObject, SignInFlow, ASWebAuthenticationPresentationContextProviding {
-    private let anchor: @MainActor () -> ASPresentationAnchor?
-    private var session: ASWebAuthenticationSession?
+public final class WebSignIn: SignInFlow {
+    private let open: @MainActor (URL) -> Bool
     private var wait: SignInWait?
 
-    public init(anchor: @escaping @MainActor () -> ASPresentationAnchor?) {
-        self.anchor = anchor
+    public init(open: @escaping @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.open = open
     }
 
     public nonisolated func authorize(config: LichessConfig) async throws -> SignInGrant {
@@ -118,21 +118,13 @@ public final class WebSignIn: NSObject, SignInFlow, ASWebAuthenticationPresentat
         let url = PKCE.authorizeURL(
             config: config, challenge: PKCE.challenge(for: verifier), state: state, signup: start == .createAccount)
         let scheme = URL(string: config.redirectURI)?.scheme ?? "app.bedford"
-        defer {
-            session?.cancel()
-            session = nil
-            wait = nil
-        }
-        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+        defer { wait = nil }
+        let link: URL = try await withCheckedThrowingContinuation { continuation in
             let resume = OneResume(continuation)
             wait = SignInWait(state: state, scheme: scheme, resume: resume)
-            let session = ASWebAuthenticationSession(
-                url: url, callbackURLScheme: scheme, completionHandler: Self.completion(resuming: resume))
-            session.presentationContextProvider = self
-            self.session = session
-            if !session.start() { resume(.failure(SignInError.failed("The sign-in sheet would not open."))) }
+            if !open(url) { resume(.failure(SignInError.failed("The Lichess page would not open."))) }
         }
-        return try SignInGrant(link: callback, verifier: verifier, expectedState: state)
+        return try SignInGrant(link: link, verifier: verifier, expectedState: state)
     }
 
     public nonisolated func cancel() async {
@@ -142,34 +134,10 @@ public final class WebSignIn: NSObject, SignInFlow, ASWebAuthenticationPresentat
     public nonisolated func deliver(_ link: URL) async -> Bool {
         await MainActor.run { wait?.deliver(link) ?? false }
     }
-
-    /// The system calls this back on a queue of its own. A closure written inside `run` would be bound to the main
-    /// actor, and Swift stops the app when such a closure runs anywhere else, so it is built here, bound to nothing.
-    nonisolated static func completion(
-        resuming continuation: CheckedContinuation<URL, any Error>
-    ) -> @Sendable (URL?, (any Error)?) -> Void {
-        completion(resuming: OneResume(continuation))
-    }
-
-    nonisolated static func completion(resuming resume: OneResume) -> @Sendable (URL?, (any Error)?) -> Void {
-        { callback, error in
-            if let error {
-                let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
-                resume(.failure(cancelled ? SignInError.cancelled : SignInError.failed(error.localizedDescription)))
-            } else if let callback {
-                resume(.success(callback))
-            } else {
-                resume(.failure(SignInError.failed("Lichess sent nothing back. Try signing in again.")))
-            }
-        }
-    }
-
-    public nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated { anchor() ?? NSApp.keyWindow ?? ASPresentationAnchor() }
-    }
 }
 
-/// A sheet that will not start may also call back, and a continuation resumed twice stops the app. Only the first counts.
+/// A wait can be answered twice (a return link and a cancel), and a continuation resumed twice stops the app. Only the
+/// first counts.
 final class OneResume: Sendable {
     private let held: Mutex<CheckedContinuation<URL, any Error>?>
 

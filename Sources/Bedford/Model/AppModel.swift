@@ -392,7 +392,7 @@ public final class AppModel {
         await services.signIn.cancel()
     }
 
-    /// A Lichess return link that reached the app outside the sheet. It finishes the sign-in that is waiting. One that
+    /// A Lichess return link from the browser. It finishes the sign-in that is waiting. One that
     /// arrives after that sign-in ended, as after a relaunch, cannot be used, and the player is told to sign in again.
     @discardableResult
     public func openSignInLink(_ link: URL) async -> Bool {
