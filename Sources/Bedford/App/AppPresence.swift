@@ -57,6 +57,23 @@ final class AppPresence {
         shell.window.makeKeyAndOrderFront(nil)
     }
 
+    enum ReopenAction: Equatable { case deminiaturize, show, nothing }
+
+    /// What a click on the Dock icon does to the window: a minimized one comes back where it was, a closed one shows.
+    static func reopen(isVisible: Bool, isMiniaturized: Bool) -> ReopenAction {
+        if isMiniaturized { return .deminiaturize }
+        return isVisible ? .nothing : .show
+    }
+
+    /// A click on the Dock icon.
+    func reopen() {
+        switch Self.reopen(isVisible: shell.window.isVisible, isMiniaturized: shell.window.isMiniaturized) {
+        case .deminiaturize: shell.window.deminiaturize(nil)
+        case .show: shell.window.makeKeyAndOrderFront(nil)
+        case .nothing: break
+        }
+    }
+
     /// The account and the list are read. A notice clicked before that waits until now, because nothing opens unread.
     func sessionStarted() {
         isReady = true

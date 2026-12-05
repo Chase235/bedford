@@ -39,7 +39,7 @@ if xcrun --find actool >/dev/null 2>&1; then
     rm -rf "$icon"
 fi
 
-version="${BEDFORD_VERSION:-0.2.6}"
+version="${BEDFORD_VERSION:-0.2.7}"
 # Only a release build carries the update feed and key, so a build made here is never replaced by a public one.
 updates=""
 if [ "${BEDFORD_RELEASE:-}" = "1" ]; then

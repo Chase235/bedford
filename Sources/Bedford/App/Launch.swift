@@ -109,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             splash.skip()
             return true
         }
-        if !flag { presence?.showWindow() }
+        if !flag { presence?.reopen() }
         return true
     }
 
