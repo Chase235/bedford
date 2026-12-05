@@ -13,11 +13,11 @@
 # Signed releases also write dist/appcast.xml, the Sparkle update feed. Upload it beside Bedford.dmg on the release.
 # Its EdDSA key was made once with .build/artifacts/sparkle/Sparkle/bin/generate_keys and lives in the login Keychain.
 #
-# BEDFORD_VERSION sets the version (default 0.2.4). --unsigned makes a local test image that is not for sharing.
+# BEDFORD_VERSION sets the version (default 0.2.5). --unsigned makes a local test image that is not for sharing.
 set -euo pipefail
 root="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$root"
-version="${BEDFORD_VERSION:-0.2.4}"
+version="${BEDFORD_VERSION:-0.2.5}"
 unsigned=false
 [ "${1:-}" = "--unsigned" ] && unsigned=true
 

@@ -228,7 +228,7 @@ public final class OverviewPanel: NSView {
     private var texts: [TextLayer] = []
     private var actions: [ActionRowLayer] = []
     private(set) var messageActions: [(action: RailAction, frame: CGRect)] = []
-    private var pressedAction: Int?
+    private(set) var pressedAction: Int?
     private var elements: [TileElement] = []
     private var containerLayers: [ContainerLayer] = []
     private var challengeRows: [ChallengeRowLayer] = []
@@ -426,6 +426,7 @@ public final class OverviewPanel: NSView {
         applyContainers([])
         for row in challengeRows { row.isHidden = true }
         answerHits = []
+        messageActions = []
         scroll = 0
         thumb.isHidden = true
         for layer in tiles.values { layer.removeFromSuperlayer() }
@@ -651,9 +652,15 @@ public final class OverviewPanel: NSView {
             Canvas.press(tile, down: true, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         }
         if case .message = content, let index = messageActions.firstIndex(where: { $0.frame.contains(point) }) {
-            pressedAction = index
-            Canvas.press(actions[index], down: true, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            pressAction(at: index)
         }
+    }
+
+    /// Presses a message button down. A place with no layer behind it is left alone.
+    func pressAction(at index: Int) {
+        guard actions.indices.contains(index), messageActions.indices.contains(index) else { return }
+        pressedAction = index
+        Canvas.press(actions[index], down: true, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     public override func mouseUp(with event: NSEvent) {
