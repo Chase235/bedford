@@ -41,7 +41,7 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     let settings: OverlaySettings
     private let soundRow: OverlaySegmented
     private let marksRow: OverlaySegmented
-    private let appearanceRow = ThemeSwatches(frame: .zero)
+    let themePicker = TilePicker.boardThemes()
     private let checkRow = CheckStylePicker(frame: .zero)
     private let piecesRow: OverlaySegmented
     private let notifyRow: OverlaySegmented
@@ -49,12 +49,17 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     private let badgeRow: OverlaySegmented
     private let menuBarRow: OverlaySegmented
     private let usageRow: OverlaySegmented
-    private let iconRow: OverlaySegmented
+    let iconPicker = TilePicker.appIcons()
+    /// Shown in a release build, which carries the updater.
+    let updatesButton: OverlayButton
     private(set) var signOutAsked = false
-    /// Set when the host is too short for the full layout: each label moves to the left of its control.
-    private(set) var isCompact = false
-    /// Set when even that is too tall: the rows stand in two columns.
-    private(set) var isWide = false
+    /// The rows between the title and Done, which scroll when the window is too short for them.
+    private let scroll = NSScrollView()
+    private let body = SettingsBody()
+    /// Softens the body's top or bottom edge while more of it lies beyond that edge.
+    private let fade = CAGradientLayer()
+    private(set) var fadedEdges = (top: false, bottom: false)
+    static let fadeHeight: CGFloat = 24
     private let signOut: OverlayButton
     private let done: OverlayButton
     private var watch: ModelWatch?
@@ -71,21 +76,39 @@ final class SettingsCard: OverlayCardView, OverlayCard {
         badgeRow = OverlaySegmented(label: "Dock badge", segments: [Segment("On"), Segment("Off")], selected: 0, ink: ink)
         menuBarRow = OverlaySegmented(label: "Menu bar icon", segments: [Segment("On"), Segment("Off")], selected: 1, ink: ink)
         usageRow = OverlaySegmented(label: "Share usage with Bedford", segments: [Segment("On"), Segment("Off")], selected: 0, ink: ink)
-        iconRow = OverlaySegmented(label: "App icon", segments: AppIconChoice.allCases.map { Segment($0.title) }, selected: 0, ink: ink)
+        updatesButton = OverlayButton(title: Updates.menuTitle, style: .outline, ink: ink)
         signOut = OverlayButton(title: "Sign out", style: .outline, ink: ink)
         done = OverlayButton(title: "Done", style: .solid, ink: ink)
         super.init(frame: .zero)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Settings")
-        for view in [soundRow, marksRow, piecesRow, appearanceRow, checkRow, iconRow, chatRow, badgeRow, menuBarRow, usageRow, signOut, done] { addSubview(view) }
-        iconRow.onChange = { [weak self] index in
+        scroll.drawsBackground = false
+        scroll.contentView.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = body
+        scroll.wantsLayer = true
+        scroll.layer?.mask = fade
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.placeFades() } }
+        addSubview(scroll)
+        addSubview(done)
+        for view in [soundRow, marksRow, piecesRow, themePicker, checkRow, iconPicker, chatRow, badgeRow, menuBarRow, usageRow, updatesButton, signOut] {
+            body.addSubview(view)
+        }
+        updatesButton.onPress = { Updates.check?() }
+        iconPicker.onChoose = { [weak self] index in
             let choice = AppIconChoice.allCases[index]
             self?.settings.appIcon = choice
             choice.apply()
             Telemetry.capture(.settingChanged(name: "appIcon", value: choice.rawValue))
             self?.edited()
         }
-        addSubview(notifyRow)
+        body.addSubview(notifyRow)
         notifyRow.onChange = { [model, weak self] index in
             self?.edited()
             guard (index == 0) != model.notificationsOn else { return }
@@ -127,7 +150,8 @@ final class SettingsCard: OverlayCardView, OverlayCard {
             Telemetry.capture(.settingChanged(name: "checkStyle", value: style.rawValue))
             self?.settings.checkStyle = style
         }
-        appearanceRow.onChoose = { [model, weak self] theme in
+        themePicker.onChoose = { [model, weak self] index in
+            let theme = BoardTheme.allCases[index]
             self?.edited()
             Telemetry.capture(.settingChanged(name: "theme", value: theme.rawValue))
             model.setDefaultBoardTheme(theme)
@@ -152,7 +176,54 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     func perform(chat on: Bool) { chatRow.choose(on ? 0 : 1) }
     func perform(dockBadge on: Bool) { badgeRow.choose(on ? 0 : 1) }
     func perform(menuBar on: Bool) { menuBarRow.choose(on ? 0 : 1) }
-    override var tabStops: [NSView] { [soundRow, marksRow, piecesRow, checkRow, appearanceRow, iconRow, notifyRow, badgeRow, menuBarRow, chatRow, usageRow, signOut, done] }
+    override var tabStops: [NSView] {
+        [soundRow, marksRow, piecesRow, checkRow, themePicker, iconPicker, notifyRow, badgeRow, menuBarRow, chatRow, usageRow]
+            + (updatesButton.isHidden ? [] : [updatesButton]) + [signOut, done]
+    }
+
+    var doneButton: OverlayButton { done }
+
+    /// Every word the card draws, the title and the foot first, then the body's.
+    var allDrawn: [DrawnText] { drawn + body.plate.items }
+
+    /// The body's visible part, in the body's coordinates.
+    var visibleBody: CGRect { scroll.documentVisibleRect }
+    var bodyScrolls: Bool { body.frame.height > scroll.contentSize.height + 0.5 }
+
+    /// Scrolls the body so a control in it shows, with a little room around it.
+    func reveal(_ view: NSView) {
+        guard view.superview === body else { return }
+        body.scrollToVisible(view.frame.insetBy(dx: 0, dy: -OverlayMetrics.labelGap))
+        placeFades()
+    }
+
+    private func placeFades() {
+        let visible = scroll.documentVisibleRect
+        let top = visible.minY > 0.5
+        let bottom = visible.maxY < body.frame.height - 0.5
+        fadedEdges = (top, bottom)
+        let height = max(1, scroll.bounds.height)
+        let share = Double(min(Self.fadeHeight / height, 0.5))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = scroll.bounds
+        fade.colors = [top ? CGColor(gray: 0, alpha: 0) : CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1),
+                       CGColor(gray: 0, alpha: 1), bottom ? CGColor(gray: 0, alpha: 0) : CGColor(gray: 0, alpha: 1)]
+        fade.locations = [0, NSNumber(value: share), NSNumber(value: 1 - share), 1]
+        // The scroll view is flipped, so the gradient's first stop sits at the top.
+        fade.startPoint = CGPoint(x: 0.5, y: scroll.isFlipped ? 0 : 1)
+        fade.endPoint = CGPoint(x: 0.5, y: scroll.isFlipped ? 1 : 0)
+        CATransaction.commit()
+    }
+
+    override func moveFocus(by delta: Int) {
+        super.moveFocus(by: delta)
+        if let focused = window?.firstResponder as? NSView { reveal(focused) }
+    }
+
+    var versionLine: String {
+        "Bedford " + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
+    }
 
     /// Signing out ends the session and forgets the token, so the first press asks and a second one acts. Any other
     /// change in the card takes the question back.
@@ -175,11 +246,14 @@ final class SettingsCard: OverlayCardView, OverlayCard {
 
     private func refreshAccountLine() {
         needsDisplay = true
-        if bounds.width > 0 { layOut(width: bounds.width) }
+        if bounds.width > 0 { layOutBody(width: bounds.width) }
     }
 
     override func inkDidChange() {
-        for row in [soundRow, marksRow, piecesRow, iconRow, chatRow, badgeRow, menuBarRow, usageRow] { row.ink = ink }
+        for row in [soundRow, marksRow, piecesRow, chatRow, badgeRow, menuBarRow, usageRow] { row.ink = ink }
+        themePicker.ink = ink
+        iconPicker.ink = ink
+        updatesButton.ink = ink
         notifyRow.ink = ink
         signOut.ink = ink
         done.ink = ink
@@ -222,7 +296,7 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     func sync() {
         soundRow.selected = model.soundIsOn ? 0 : 1
         marksRow.selected = settings.legalMarksShown ? 0 : 1
-        appearanceRow.theme = model.defaultBoardTheme
+        themePicker.selected = BoardTheme.allCases.firstIndex(of: model.defaultBoardTheme) ?? 0
         piecesRow.selected = PieceSet.allCases.firstIndex(of: model.pieceSet) ?? 0
         checkRow.style = settings.checkStyle
         checkRow.theme = model.defaultBoardTheme
@@ -232,107 +306,109 @@ final class SettingsCard: OverlayCardView, OverlayCard {
         badgeRow.selected = model.dockBadgeIsOn ? 0 : 1
         menuBarRow.selected = model.menuBarIsOn ? 0 : 1
         usageRow.selected = Telemetry.sharing() ? 0 : 1
-        iconRow.selected = AppIconChoice.allCases.firstIndex(of: settings.appIcon) ?? 0
+        iconPicker.selected = AppIconChoice.allCases.firstIndex(of: settings.appIcon) ?? 0
+        updatesButton.isHidden = Updates.check == nil
         signOut.isOn = model.command(.signOut)?.isAvailable == true
         if !signOut.isOn { signOutAsked = false }
         needsDisplay = true
-        if bounds.width > 0 { layOut(width: bounds.width) }
+        if bounds.width > 0 { layOutBody(width: bounds.width) }
     }
 
+    static var headerHeight: CGFloat { Metrics.padding + OverlayMetrics.paletteHeader + OverlayMetrics.sectionGap }
+    static var footerHeight: CGFloat { OverlayMetrics.sectionGap + OverlayMetrics.controlHeight + Metrics.padding }
+
+    /// One column. The title and Done stay put; the rows between them scroll when the host is too short for them.
     func place(in host: CGSize) {
-        var width = max(0, min(OverlayMetrics.formWidth, host.width - 2 * Metrics.inset))
-        isCompact = false
-        isWide = false
+        let width = max(0, min(OverlayMetrics.formWidth, host.width - 2 * Metrics.inset))
+        let bodyHeight = layOutBody(width: width)
         let room = host.height * (1 - OverlayMetrics.paletteTop) - Metrics.inset
-        isCompact = layOut(width: width, measuring: true) > room
-        if isCompact, layOut(width: width, measuring: true) > room {
-            isWide = true
-            width = min(2 * OverlayMetrics.formWidth, host.width - 2 * Metrics.inset)
-        }
-        let height = layOut(width: width, measuring: true)
+        let height = min(Self.headerHeight + bodyHeight + Self.footerHeight, room).rounded(.down)
         frame = CGRect(
             x: ((host.width - width) / 2).rounded(), y: (host.height * OverlayMetrics.paletteTop).rounded(), width: width,
             height: height)
-        layOut(width: width)
+        let pad = Metrics.padding
+        let inner = width - 2 * pad
+        let buttonWidth = (inner - OverlayMetrics.columnGap) / 4
+        scroll.frame = CGRect(x: 0, y: Self.headerHeight, width: width, height: max(0, height - Self.headerHeight - Self.footerHeight))
+        body.frame = CGRect(x: 0, y: 0, width: width, height: bodyHeight)
+        scroll.layoutSubtreeIfNeeded()
+        placeFades()
+        let footer = height - pad - OverlayMetrics.controlHeight
+        done.frame = CGRect(x: pad + inner - buttonWidth, y: footer, width: buttonWidth, height: OverlayMetrics.controlHeight)
+        drawn = [
+            DrawnText(text: "Settings", role: OverlayRoles.display, rect: CGRect(x: pad, y: pad, width: inner, height: OverlayMetrics.paletteHeader)),
+            DrawnText(
+                text: "Escape closes.", role: OverlayRoles.label,
+                rect: CGRect(x: pad, y: footer, width: inner - buttonWidth, height: OverlayMetrics.controlHeight)),
+        ]
     }
 
+    /// Lays out the rows in the body and returns its height.
     @discardableResult
-    private func layOut(width: CGFloat, measuring: Bool = false) -> CGFloat {
+    private func layOutBody(width: CGFloat) -> CGFloat {
         let pad = Metrics.padding
-        let columnGap = 3 * pad
-        let inner = isWide ? ((width - 2 * pad - columnGap) / 2).rounded(.down) : width - 2 * pad
-        var left = pad
-        var y = pad
+        let inner = width - 2 * pad
+        var y: CGFloat = 0
         var items: [DrawnText] = []
+        let label = OverlayFonts.lineHeight(OverlayRoles.label)
         func labelled(_ text: String, _ view: NSView, height: CGFloat = OverlayMetrics.controlHeight) {
-            let label = OverlayFonts.lineHeight(OverlayRoles.label)
-            if isCompact {
-                let column = (inner * 0.44).rounded()
-                let compactHeight = min(height, CGFloat(CheckStyle.allCases.count) * CheckStylePicker.rowHeight + 8)
-                items.append(
-                    DrawnText(
-                        text: text, role: OverlayRoles.labelDim,
-                        rect: CGRect(x: left, y: y + ((OverlayMetrics.controlHeight - label) / 2).rounded(), width: column - OverlayMetrics.columnGap, height: label)))
-                view.frame = CGRect(x: left + column, y: y, width: inner - column, height: height == OverlayMetrics.controlHeight ? height : compactHeight)
-                y += view.frame.height + OverlayMetrics.labelGap + 2
-                return
-            }
-            items.append(DrawnText(text: text, role: OverlayRoles.labelDim, rect: CGRect(x: left, y: y, width: inner, height: label)))
+            items.append(DrawnText(text: text, role: OverlayRoles.labelDim, rect: CGRect(x: pad, y: y, width: inner, height: label)))
             y += label + OverlayMetrics.labelGap
-            view.frame = CGRect(x: left, y: y, width: inner, height: height)
+            view.frame = CGRect(x: pad, y: y, width: inner, height: height)
             y += height + OverlayMetrics.sectionGap
         }
-        func paragraph(_ text: String, role: OverlayRole, color: ColorToken? = nil) {
-            let height = ink.wrappedHeight(text, role: role, width: inner)
-            items.append(DrawnText(text: text, role: role, rect: CGRect(x: left, y: y, width: inner, height: height), color: color, wraps: true))
-            y += height
+        func line(_ heading: String, _ text: String, button: OverlayButton, buttonWidth: CGFloat) {
+            items.append(DrawnText(text: heading, role: OverlayRoles.labelDim, rect: CGRect(x: pad, y: y, width: inner, height: label)))
+            y += label + OverlayMetrics.labelGap
+            button.frame = CGRect(x: pad + inner - buttonWidth, y: y, width: buttonWidth, height: OverlayMetrics.controlHeight)
+            items.append(
+                DrawnText(
+                    text: text, role: OverlayRoles.body,
+                    rect: CGRect(x: pad, y: y, width: inner - buttonWidth - OverlayMetrics.columnGap, height: OverlayMetrics.controlHeight)))
+            y += OverlayMetrics.controlHeight + OverlayMetrics.sectionGap
         }
-
-        items.append(
-            DrawnText(text: "Settings", role: OverlayRoles.display, rect: CGRect(x: left, y: y, width: inner, height: OverlayMetrics.paletteHeader)))
-        y += OverlayMetrics.paletteHeader + OverlayMetrics.sectionGap
-        let top = y
         labelled("Sound", soundRow)
         labelled("Legal marks on the board", marksRow)
         labelled("Pieces", piecesRow)
         labelled("Check and mate indicator", checkRow, height: CheckStylePicker.height)
-        labelled("Default board theme", appearanceRow)
-        labelled("App icon", iconRow)
-        let firstColumn = y
-        if isWide {
-            left += inner + columnGap
-            y = top
-        }
+        labelled("Default board theme", themePicker, height: TilePicker.height(picture: themePicker.pictureSize))
+        labelled("App icon", iconPicker, height: TilePicker.height(picture: iconPicker.pictureSize))
         labelled("Notifications when it is your move", notifyRow)
         labelled("Dock badge", badgeRow)
         labelled("Menu bar icon", menuBarRow)
         labelled("Chat with your opponent", chatRow)
         labelled("Share usage with Bedford", usageRow)
+        if !updatesButton.isHidden {
+            line("Updates", versionLine, button: updatesButton, buttonWidth: (inner * 0.42).rounded())
+        }
+        line("Account", accountLine, button: signOut, buttonWidth: (inner - OverlayMetrics.columnGap) / 4)
+        let fairPlay = OverlaySettings.fairPlayLine(model.services.lockPolicy)
+        let fairHeight = ink.wrappedHeight(fairPlay, role: OverlayRoles.body, width: inner)
+        items.append(DrawnText(text: fairPlay, role: OverlayRoles.body, rect: CGRect(x: pad, y: y, width: inner, height: fairHeight), wraps: true))
+        y += fairHeight + OverlayMetrics.sectionGap
+        body.plate.items = items
+        body.plate.ink = ink
+        if body.frame.width == width { body.frame.size.height = y }
+        return y
+    }
+}
 
-        if isCompact { y += OverlayMetrics.labelGap }
-        items.append(
-            DrawnText(
-                text: "Account", role: OverlayRoles.labelDim,
-                rect: CGRect(x: left, y: y, width: inner, height: OverlayFonts.lineHeight(OverlayRoles.label))))
-        y += OverlayFonts.lineHeight(OverlayRoles.label) + OverlayMetrics.labelGap
-        let buttonWidth = (inner - OverlayMetrics.columnGap) / 4
-        signOut.frame = CGRect(x: left + inner - buttonWidth, y: y, width: buttonWidth, height: OverlayMetrics.controlHeight)
-        items.append(
-            DrawnText(
-                text: accountLine, role: OverlayRoles.body,
-                rect: CGRect(x: left, y: y, width: inner - buttonWidth - OverlayMetrics.columnGap, height: OverlayMetrics.controlHeight)))
-        y += OverlayMetrics.controlHeight + OverlayMetrics.sectionGap
+/// The part of Settings that scrolls: the rows and their words.
+final class SettingsBody: NSView {
+    let plate = OverlayTextPlate(frame: .zero)
 
-        paragraph(OverlaySettings.fairPlayLine(model.services.lockPolicy), role: OverlayRoles.body)
-        y += OverlayMetrics.sectionGap
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(plate)
+    }
 
-        done.frame = CGRect(x: left + inner - buttonWidth, y: y, width: buttonWidth, height: OverlayMetrics.controlHeight)
-        items.append(
-            DrawnText(
-                text: "Escape closes.", role: OverlayRoles.label,
-                rect: CGRect(x: left, y: y, width: inner - buttonWidth, height: OverlayMetrics.controlHeight)))
-        y += OverlayMetrics.controlHeight + pad
-        if !measuring { drawn = items }
-        return isWide ? max(y, firstColumn + pad) : y
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        plate.frame = bounds
     }
 }

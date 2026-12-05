@@ -8,6 +8,16 @@ enum Updates {
     static let menuTitle = "Check for Updates…"
     private static var controller: SPUStandardUpdaterController?
 
+    /// A test's stand-in for the updater.
+    static var checkOverride: (@MainActor () -> Void)?
+
+    /// Checks for an update now, in a build that carries the updater; nil in a build made on this Mac.
+    static var check: (@MainActor () -> Void)? {
+        if let checkOverride { return checkOverride }
+        guard let controller else { return nil }
+        return { controller.checkForUpdates(nil) }
+    }
+
     static func isOn(_ info: [String: Any]?) -> Bool {
         guard let feed = info?["SUFeedURL"] as? String, !feed.isEmpty,
               let key = info?["SUPublicEDKey"] as? String, !key.isEmpty else { return false }

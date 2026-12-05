@@ -167,7 +167,7 @@ struct SignOutAskTests {
         #expect(card.accountLine.hasPrefix("Signed in to Lichess as"))
         card.pressSignOut()
         #expect(card.accountLine == "Sign out of Lichess? Press again.")
-        #expect(card.drawn.contains { $0.text == "Sign out of Lichess? Press again." })
+        #expect(card.allDrawn.contains { $0.text == "Sign out of Lichess? Press again." })
         #expect(harness.model.isSignedIn)
         card.pressSignOut()
         #expect(await eventually { !harness.model.isSignedIn })

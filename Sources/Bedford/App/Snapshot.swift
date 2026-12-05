@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 enum Snapshot {
     static let states = [
         "overview", "overview-watch", "overview-puzzles", "game", "placed", "sent", "trying", "realtime-low", "ended", "review", "review-evaluated", "review-analysed",
-        "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "signed-out", "signing-in", "calm",
+        "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "settings-updates", "signed-out", "signing-in", "calm",
         "moves-hidden", "full-screen", "turned", "settings-notify", "puzzle", "chat", "opponent-gone", "opponent",
         "archive", "engine-game", "watch-shelf", "travel-half", "focus", "focus-placed", "focus-clocks", "challenge-armed", "overview-empty", "palette-closed", "puzzle-missed",
     ] + SnapshotMoves.states + [SnapshotFilm.state]
@@ -102,6 +102,9 @@ enum Snapshot {
         case "overview-puzzles":
             model.railView = .puzzles
             return true
+        case "settings-updates":
+            Updates.checkOverride = {}
+            return await arrange("settings", model: model, stage: stage, pgn: pgn)
         case "game", "calm", "moves-hidden", "full-screen", "turned", "palette", "settings", "settings-notify":
             guard await open("dm1lowtm", model) else { return false }
             if state == "calm" { model.toggleRail() }

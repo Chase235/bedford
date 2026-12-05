@@ -81,14 +81,18 @@ struct MenuBarTests {
 @MainActor
 @Suite("Settings in a short window")
 struct SettingsFitTests {
-    @Test("Every control of Settings is inside the card and the card inside the window, down to the smallest one")
+    @Test("Every control of Settings can be scrolled into view and the card stays inside the window, down to the smallest one")
     func fits() throws {
         for size in [CGSize(width: 1512, height: 944), CGSize(width: 1080, height: 720), StageLayout.minimumContentSize] {
             let harness = Harness.make()
             let card = SettingsCard(model: harness.model, settings: OverlaySettings(defaults: nil))
             card.place(in: size)
             #expect(CGRect(origin: .zero, size: size).contains(card.frame), "\(size) \(card.frame)")
-            for stop in card.tabStops { #expect(card.bounds.contains(stop.frame), "\(size) \(stop.accessibilityLabel() ?? "")") }
+            for stop in card.tabStops {
+                card.reveal(stop)
+                let seen = stop === card.doneButton ? card.bounds : card.visibleBody
+                #expect(seen.insetBy(dx: -1, dy: -1).contains(stop.frame), "\(size) \(stop.accessibilityLabel() ?? "")")
+            }
         }
     }
 }
