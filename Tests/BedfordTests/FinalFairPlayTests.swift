@@ -151,18 +151,18 @@ struct HeldPastAgeTests {
 @MainActor
 @Suite("The keyboard with no pointer")
 struct KeyboardOnlyTests {
-    @Test("Signed out, Sign in has the keyboard, Tab walks the three buttons, and Return signs in")
+    @Test("Signed out, Sign in has the keyboard, Tab walks the four buttons, and Return signs in")
     func signedOut() async {
         let rig = await StageRig(
             signedIn: false, signIn: FakeSignIn(result: .failure(.failed("The sheet closed early."))))
         let stage = rig.stage
         let stops = stage.signedOut.focusStops
-        #expect(stops.count == 3)
+        #expect(stops.count == 4)
         #expect(rig.window.firstResponder === stops[0])
-        stage.moveFocus(backwards: false)
-        #expect(rig.window.firstResponder === stops[1])
-        stage.moveFocus(backwards: false)
-        #expect(rig.window.firstResponder === stops[2])
+        for index in 1..<stops.count {
+            stage.moveFocus(backwards: false)
+            #expect(rig.window.firstResponder === stops[index])
+        }
         stage.moveFocus(backwards: false)
         #expect(rig.window.firstResponder === stage.header.search)
         stage.moveFocus(backwards: false)

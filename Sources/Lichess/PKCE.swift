@@ -41,7 +41,9 @@ public enum PKCE {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    public static func authorizeURL(config: LichessConfig, challenge: String, state: String) -> URL {
+    /// `signup` asks Lichess to show its sign-up form to a browser with no Lichess session, carrying this page through
+    /// the confirmation email. A browser already signed in goes straight to the approval.
+    public static func authorizeURL(config: LichessConfig, challenge: String, state: String, signup: Bool = false) -> URL {
         var parts = URLComponents(url: config.baseURL.appendingPathComponent("oauth"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [
             URLQueryItem(name: "response_type", value: "code"),
@@ -51,7 +53,7 @@ public enum PKCE {
             URLQueryItem(name: "state", value: state),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "code_challenge", value: challenge),
-        ]
+        ] + (signup ? [URLQueryItem(name: "signup", value: "true")] : [])
         return parts.url!
     }
 

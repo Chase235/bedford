@@ -41,14 +41,74 @@ struct NewGameFormTests {
         #expect(state(kind: .realTime, minutes: 7, increment: 2).refusal == nil)
     }
 
-    @Test("Signed out, only On this Mac can be chosen, and the reason is one line")
+    @Test("Signed out, every kind can be chosen, and a Lichess kind asks for sign-in in one line")
     func signedOut() {
         let form = state(kind: .correspondence, signedIn: false)
-        #expect(!form.isOn(.correspondence) && !form.isOn(.realTime) && !form.isOn(.namedPlayer) && !form.isOn(.ai))
+        #expect(form.isOn(.correspondence) && form.isOn(.realTime) && form.isOn(.namedPlayer) && form.isOn(.ai))
         #expect(form.isOn(.onThisMac))
+        #expect(NewGameFormState.signedOutWords == "This game runs on Lichess. Sign in to start it.")
         #expect(form.refusal == NewGameFormState.signedOutWords)
         #expect(form.refusalField == .kind)
+        #expect(form.needsSignIn)
+        #expect(!state(kind: .onThisMac, signedIn: false).needsSignIn)
+        #expect(!state(kind: .correspondence, signedIn: true).needsSignIn)
         #expect(state(kind: .onThisMac, signedIn: false).canStart)
+    }
+
+    @Test("While Lichess is open or not answering, a Lichess kind offers no sign-in and says why in the rail's words")
+    func noSignInToOffer() {
+        var waiting = state(kind: .correspondence, signedIn: false)
+        waiting.waitingWords = "Finish in the Lichess window."
+        #expect(!waiting.needsSignIn && !waiting.canStart)
+        #expect(waiting.refusal == "Finish in the Lichess window.")
+    }
+
+    @MainActor
+    @Test("With a sign-in held but Lichess not answering, New game's Start stays Start and off")
+    func unreachableStart() async throws {
+        let harness = Harness.make(signedIn: false, isDemo: false)
+        await harness.model.start()
+        harness.model.session = .unreachable
+        let card = NewGameCard(model: harness.model)
+        card.opened()
+        defer { card.close() }
+        card.edit { $0.kind = .correspondence }
+        #expect(await eventually { card.start.title == "Start" && !card.start.isOn })
+        #expect(card.state.refusal == "Bedford could not reach Lichess. Check the connection, then try again.")
+    }
+
+    @Test("Signed out, Start on a Lichess kind reads Sign in with Lichess, closes the card and starts the sign-in")
+    @MainActor
+    func signedOutStart() async throws {
+        let flow = HeldSignIn()
+        let harness = Harness.make(signedIn: false, signIn: flow, isDemo: false)
+        await harness.model.start()
+        let card = NewGameCard(model: harness.model)
+        card.opened()
+        defer { card.close() }
+        var closed = false
+        card.onClose = { closed = true }
+        card.edit { $0.kind = .correspondence }
+        #expect(card.start.title == "Sign in with Lichess")
+        #expect(card.start.isOn)
+        card.start.onPress?()
+        #expect(closed)
+        #expect(await eventually { flow.isWaiting && harness.model.session == .signingIn })
+        await harness.model.cancelSignIn()
+    }
+
+    @Test("New game opened signed out turns Start back once the player signs in")
+    @MainActor
+    func signsInWhileOpen() async throws {
+        let harness = Harness.make(signedIn: false, isDemo: false)
+        await harness.model.start()
+        let card = NewGameCard(model: harness.model)
+        card.opened()
+        defer { card.close() }
+        card.edit { $0.kind = .correspondence }
+        #expect(card.start.title == "Sign in with Lichess")
+        harness.model.session = .signedIn(name: "Bobby")
+        #expect(await eventually { card.start.title == "Start" })
     }
 
     @Test("A named player needs a name Lichess would accept, and the reason sits under the name")
@@ -430,18 +490,118 @@ struct OverlaySettingsTests {
         #expect(card.accountLine == "Signed out. Watch and play on this Mac still work.")
     }
 
-    @Test("Signed out says what Bedford asks for, where the token stays, and that signing in can be skipped")
+    @Test("Signed out shows two ways to start: Lichess, and no account at all")
     func signedOut() async throws {
         let harness = Harness.make(signedIn: false, isDemo: false)
         await harness.model.start()
         let view = SignedOutView(model: harness.model)
         view.layOut(in: CGRect(x: 0, y: 0, width: 640, height: 480))
-        #expect(SignedOutView.permission == "Bedford asks Lichess for one permission: to play games on your account.")
-        #expect(SignedOutView.keychain.contains("Keychain"))
-        #expect(SignedOutView.skip == "You can skip this. Watch and play on this Mac work with no account.")
-        let titles = view.subviews.compactMap { ($0 as? OverlayButton)?.title }
-        #expect(titles == ["Sign in with Lichess", "Watch a game", "Play on this Mac"])
-        #expect(view.subviews.compactMap { ($0 as? OverlayButton)?.accessibilityLabel() } == titles)
+        #expect(SignedOutView.title == "Play chess on the Lichess network")
+        #expect(SignedOutView.intro == "Lichess is an open-source chess server where people play more than five million games a day. Bedford plays your games there.")
+        #expect(SignedOutView.permission == "Bedford asks Lichess for one permission, to play games on your account. Your sign-in stays in this Mac's Keychain.")
+        #expect(SignedOutView.noAccount == "No account needed")
+        #expect(SignedOutView.foot == "Puzzles are open too, in the sidebar.")
+        let titles = view.subviews.compactMap { $0 as? OverlayButton }.filter { !$0.isHidden }.map(\.title)
+        #expect(titles == ["Sign in with Lichess", "Create a free Lichess account", "Play the computer", "Watch a classic game"])
+        #expect(view.focusStops.compactMap { ($0 as? OverlayButton)?.title } == titles)
+        #expect(view.subviews.compactMap { $0 as? OverlayButton }.filter { !$0.isHidden }.map { $0.accessibilityLabel() } == titles)
+        #expect(view.spoken == [SignedOutView.intro, SignedOutView.permission, SignedOutView.noAccount, SignedOutView.foot].joined(separator: " "))
+    }
+
+    @Test("The home is counted once each time it shows, and only once the session is known to be signed out")
+    func countedWhenKnown() async {
+        let harness = Harness.make(signedIn: false, isDemo: false)
+        let view = SignedOutView(model: harness.model)
+        view.isHidden = true
+        view.isHidden = false
+        #expect(view.viewedCount == 0)
+        await harness.model.start()
+        #expect(await eventually { view.viewedCount == 1 })
+        view.isHidden = true
+        view.isHidden = false
+        #expect(view.viewedCount == 2)
+    }
+
+    @Test("A signed-in launch never counts the home it passes through")
+    func notCountedSignedIn() async {
+        let harness = Harness.make(signedIn: true, isDemo: false)
+        let view = SignedOutView(model: harness.model)
+        view.isHidden = true
+        view.isHidden = false
+        await harness.model.start()
+        #expect(harness.model.isSignedIn)
+        view.refresh()
+        #expect(view.viewedCount == 0)
+    }
+
+    @Test("Create a free Lichess account starts the sign-in on Lichess's sign-up form")
+    func createAccountPress() async throws {
+        let flow = HeldSignIn()
+        let harness = Harness.make(signedIn: false, signIn: flow, isDemo: false)
+        await harness.model.start()
+        let view = SignedOutView(model: harness.model)
+        view.layOut(in: CGRect(x: 0, y: 0, width: 640, height: 480))
+        try #require(view.subviews.compactMap { $0 as? OverlayButton }.first { $0.title == "Create a free Lichess account" }).onPress?()
+        #expect(await eventually { flow.isWaiting && harness.model.session == .signingIn })
+        #expect(flow.starts == [.createAccount])
+        await harness.model.cancelSignIn()
+    }
+
+    @Test("Play the computer opens a game against the engine on this Mac")
+    func playComputer() async throws {
+        let harness = Harness.make(populated: false, signedIn: false)
+        await harness.model.start()
+        let view = SignedOutView(model: harness.model)
+        view.layOut(in: CGRect(x: 0, y: 0, width: 640, height: 480))
+        try #require(view.subviews.compactMap { $0 as? OverlayButton }.first { $0.title == "Play the computer" }).onPress?()
+        #expect(await eventually { if case .game = harness.model.surface { true } else { false } })
+    }
+
+    @Test("Play the computer with no engine keeps the home and says why")
+    func playComputerRefused() async throws {
+        let harness = Harness.make(populated: false, signedIn: false)
+        await harness.model.start()
+        harness.model.practiceMakerOverride = InstalledEngineMaker(url: URL(fileURLWithPath: "/nonexistent/engine"))
+        let words = await harness.model.playComputer()
+        #expect(words != nil)
+        #expect(harness.model.surface == .overview)
+        #expect(harness.model.session == .signedOut(notice: words))
+    }
+
+    @Test("At the smallest window the home keeps every button inside its bounds")
+    func smallest() async {
+        let harness = Harness.make(signedIn: false, isDemo: false)
+        await harness.model.start()
+        let view = SignedOutView(model: harness.model)
+        let size = StageLayout.minimumContentSize
+        view.layOut(in: CGRect(x: 0, y: 0, width: size.width - CGFloat(Metrics.panelFloor), height: size.height - StageMetrics.headerHeight))
+        for button in view.subviews.compactMap({ $0 as? OverlayButton }) where !button.isHidden {
+            #expect(view.bounds.contains(button.frame), "\(button.title)")
+        }
+    }
+
+    @Test("While Lichess is open, Cancel takes the place of the two buttons and ends the wait")
+    func cancelWhileWaiting() async throws {
+        let flow = HeldSignIn()
+        let harness = Harness.make(signedIn: false, signIn: flow, isDemo: false)
+        await harness.model.start()
+        let view = SignedOutView(model: harness.model)
+        view.layOut(in: CGRect(x: 0, y: 0, width: 640, height: 480))
+        let signing = Task { await harness.model.signIn() }
+        #expect(await eventually { flow.isWaiting && harness.model.session == .signingIn })
+        view.refresh()
+        view.layoutSubtreeIfNeeded()
+        let shown = view.subviews.compactMap { $0 as? OverlayButton }.filter { !$0.isHidden }
+        #expect(shown.map(\.title) == ["Waiting for Lichess", "Cancel"])
+        #expect(view.spoken.contains(SignedOutView.waiting))
+        #expect(SignedOutView.waiting == "Finish in the Lichess window. A new account confirms its email first, then Lichess asks you to authorize Bedford.")
+        #expect(view.focusStops.compactMap { ($0 as? OverlayButton)?.title } == ["Cancel"])
+        shown.last?.onPress?()
+        await signing.value
+        #expect(harness.model.session == .signedOut(notice: nil))
+        view.refresh()
+        #expect(view.subviews.compactMap { $0 as? OverlayButton }.filter { !$0.isHidden }.map(\.title)
+            == ["Sign in with Lichess", "Create a free Lichess account", "Play the computer", "Watch a classic game"])
     }
 
     @Test("Signed out, Watch is one press away")
@@ -450,7 +610,7 @@ struct OverlaySettingsTests {
         await harness.model.start()
         let view = SignedOutView(model: harness.model)
         view.layOut(in: CGRect(x: 0, y: 0, width: 640, height: 480))
-        let watch = try #require(view.subviews.compactMap { $0 as? OverlayButton }.first { $0.title == "Watch a game" })
+        let watch = try #require(view.subviews.compactMap { $0 as? OverlayButton }.first { $0.title == "Watch a classic game" })
         watch.onPress?()
         #expect(harness.model.railView == .watch)
     }

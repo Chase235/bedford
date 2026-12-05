@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 enum Snapshot {
     static let states = [
         "overview", "overview-watch", "overview-puzzles", "game", "placed", "sent", "trying", "realtime-low", "ended", "review", "review-evaluated", "review-analysed",
-        "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "signed-out", "calm",
+        "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "signed-out", "signing-in", "calm",
         "moves-hidden", "full-screen", "turned", "settings-notify", "puzzle", "chat", "opponent-gone", "opponent",
         "archive", "engine-game", "watch-shelf", "travel-half", "focus", "focus-placed", "focus-clocks", "challenge-armed", "overview-empty", "palette-closed", "puzzle-missed",
     ] + SnapshotMoves.states + [SnapshotFilm.state]
@@ -22,7 +22,7 @@ enum Snapshot {
     static func run(_ request: SnapshotRequest) async -> Int32 {
         let state = request.state
         let model = AppModel.makeDemo(
-            settings: MemorySettings(), populated: !quiet.contains(state), signedIn: state != "signed-out"
+            settings: MemorySettings(), populated: !quiet.contains(state), signedIn: state != "signed-out" && state != "signing-in"
         ).model
         model.archive.store = MemoryArchiveStore()
         await model.start()
@@ -77,6 +77,9 @@ enum Snapshot {
     private static func arrange(_ state: String, model: AppModel, stage: StageView, pgn: String?) async -> Bool {
         switch state {
         case "overview", "signed-out", "overview-empty":
+            return true
+        case "signing-in":
+            model.session = .signingIn
             return true
         case "palette-closed":
             guard await open("dm1lowtm", model) else { return false }

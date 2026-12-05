@@ -127,13 +127,11 @@ struct SignedOutWordsTests {
         return (view, harness.model)
     }
 
-    @Test("The first lines say what Lichess is, and the card names the palette key")
+    @Test("The first line says what Lichess is, and the card is spoken in the order it is drawn")
     func lines() async {
         let (view, _) = await card()
-        #expect(SignedOutView.intro == "Bedford plays on Lichess, a free chess site. If you have no account, make one at lichess.org first.")
-        #expect(SignedOutView.paletteLine == "Shift-Cmd-P opens the Command Palette.")
         let spoken = view.spoken
-        #expect(spoken.contains(SignedOutView.intro) && spoken.contains(SignedOutView.keychain) && spoken.hasSuffix(SignedOutView.paletteLine))
+        #expect(spoken.hasPrefix(SignedOutView.intro) && spoken.hasSuffix(SignedOutView.foot))
         #expect(view.accessibilityValue() as? String == spoken)
     }
 

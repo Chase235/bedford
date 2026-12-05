@@ -80,6 +80,15 @@ extension AppModel {
         return nil
     }
 
+    /// The home's "Play the computer": a game against the engine at New game's default level, the colors drawn at
+    /// random. A refusal stays on the home as its notice.
+    @discardableResult
+    public func playComputer() async -> String? {
+        guard let words = await openEngineGame(level: NewGameForm().aiLevel, side: services.coin()) else { return nil }
+        if case .signedOut = session { session = .signedOut(notice: words) }
+        return words
+    }
+
     /// Opens a game against the engine on this Mac, or returns why it stays closed.
     @discardableResult
     public func openEngineGame(level number: Int, side: Side) async -> String? {

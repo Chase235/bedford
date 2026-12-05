@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     var onReady: (@MainActor (StageWindow) -> Void)?
     var pendingFile: URL?
+    /// A Lichess return link that relaunched the app waits for the session, which decides what it means.
+    var pendingSignInLink: URL?
     var sessionStarted = false
 
     init(model: AppModel) {
@@ -33,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             presence.sessionStarted()
             LaunchTrace.mark("account and list read")
             sessionStarted = true
+            if let link = pendingSignInLink {
+                pendingSignInLink = nil
+                await model.openSignInLink(link)
+            }
             await openPendingFile()
             if LaunchTrace.eager {
                 // The order before the first frame was moved ahead of the library, kept so the two can be compared.

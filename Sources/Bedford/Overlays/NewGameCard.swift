@@ -117,6 +117,7 @@ final class NewGameCard: OverlayCardView, OverlayCard {
 
     private func refreshState() {
         state.isSignedIn = model.isSignedIn
+        state.waitingWords = Self.waitingWords(model.session)
         state.gamesInProgress = Self.gamesInProgress(model)
         syncRows()
         relayout()
@@ -152,8 +153,17 @@ final class NewGameCard: OverlayCardView, OverlayCard {
         ratedRow.selected = form.rated ? 1 : 0
         if playerField.text != form.username { playerField.text = form.username }
         if positionField.text != form.startFEN { positionField.text = form.startFEN }
-        start.title = pendingConfirmation == nil ? "Start" : "Start anyway"
-        start.isOn = state.canStart && !isStarting
+        start.title = state.needsSignIn ? "Sign in with Lichess" : pendingConfirmation == nil ? "Start" : "Start anyway"
+        start.isOn = (state.canStart || state.needsSignIn) && !isStarting
+    }
+
+    /// The rail's words for a session that can offer no sign-in now.
+    static func waitingWords(_ session: SessionState) -> String? {
+        switch session {
+        case .signingIn: "Finish in the Lichess window."
+        case .unreachable: "Bedford could not reach Lichess. Check the connection, then try again."
+        case .signedOut, .signedIn: nil
+        }
     }
 
     static func gamesInProgress(_ model: AppModel) -> Int {
@@ -179,6 +189,11 @@ final class NewGameCard: OverlayCardView, OverlayCard {
 
     func begin() {
         guard !isStarting else { return }
+        if state.needsSignIn {
+            onClose?()
+            Task { [model] in await model.signIn() }
+            return
+        }
         if let words = state.refusal {
             message = words
             relayout()

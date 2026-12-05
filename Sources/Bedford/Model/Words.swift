@@ -7,6 +7,9 @@ import Review
 /// Every sentence the model hands a view that is not already worded by a module. Plain, short, sentence case,
 /// and each says what happened and what to do next.
 public enum Words {
+    /// A Lichess return link that arrived after its sign-in ended, as after a relaunch while Lichess was open.
+    public static let lateSignIn = "That sign-in had already ended. Sign in again."
+
     /// What a failed call means to the player.
     public static func failure(_ error: Error) -> String {
         if let game = error as? GameError { return game.words }

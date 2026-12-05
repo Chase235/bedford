@@ -237,5 +237,32 @@ struct FakeSignIn: SignInFlow {
     func authorize(config: LichessConfig) async throws -> SignInGrant { try result.get() }
 }
 
+/// The real flow without the sheet: it waits on Lichess until a return link or Cancel arrives.
+final class HeldSignIn: SignInFlow, @unchecked Sendable {
+    static let state = "held"
+    private let lock = NSLock()
+    private var wait: SignInWait?
+
+    private var started: [SignInStart] = []
+    var starts: [SignInStart] { lock.withLock { started } }
+    /// True once the wait exists, so a test can cancel or deliver without racing it.
+    var isWaiting: Bool { lock.withLock { wait != nil } }
+
+    func authorize(config: LichessConfig, start: SignInStart) async throws -> SignInGrant {
+        lock.withLock { started.append(start) }
+        return try await authorize(config: config)
+    }
+
+    func authorize(config: LichessConfig) async throws -> SignInGrant {
+        let link: URL = try await withCheckedThrowingContinuation { continuation in
+            lock.withLock { wait = SignInWait(state: Self.state, scheme: "app.bedford", resume: OneResume(continuation)) }
+        }
+        return try SignInGrant(link: link, verifier: "v", expectedState: Self.state)
+    }
+
+    func cancel() async { lock.withLock { wait }?.cancel() }
+    func deliver(_ link: URL) async -> Bool { lock.withLock { wait }?.deliver(link) ?? false }
+}
+
 /// Real-time bounds are proved by scripts/timing.sh, where nothing shares the processor.
 enum QuietRun { static let isOn = ProcessInfo.processInfo.environment["BEDFORD_QUIET_RUN"] != nil }

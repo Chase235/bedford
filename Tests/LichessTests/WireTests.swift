@@ -36,6 +36,17 @@ struct PKCETests {
         ])
     }
 
+    @Test("Create an account asks Lichess's authorize page for sign-up, which a signed-in browser skips")
+    func signupURL() throws {
+        let url = PKCE.authorizeURL(config: LichessConfig(), challenge: "abc", state: "xyz", signup: true)
+        let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(parts.path == "/oauth")
+        #expect(parts.queryItems?.first { $0.name == "signup" }?.value == "true")
+        #expect(parts.queryItems?.first { $0.name == "state" }?.value == "xyz")
+        let plain = PKCE.authorizeURL(config: LichessConfig(), challenge: "abc", state: "xyz")
+        #expect(URLComponents(url: plain, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "signup" } == false)
+    }
+
     @Test("The token request is a form post with the verifier and no secret")
     func tokenRequest() {
         let request = PKCE.tokenRequest(config: LichessConfig(appVersion: "3"), code: "liu_x", verifier: "v")

@@ -116,6 +116,11 @@ extension Telemetry {
         case appOpened(first: Bool)
         case signinViewed
         case signinCompleted(provider: SignInProvider)
+        /// The Mac's Lichess sign-in: started, and how a wait that did not complete ended (cancelled, failed, late_link).
+        case signinStarted(provider: SignInProvider)
+        case signinEnded(outcome: String)
+        /// The Mac's signed-out home: which way the player took (sign_in, create_account, computer, watch).
+        case signedOutChoice(choice: String)
         case lichessAttachViewed(place: AttachPlace)
         case lichessAttachSkipped(place: AttachPlace)
         case gameStarted(kind: GameKind)
@@ -136,6 +141,9 @@ extension Telemetry {
             case .appOpened: "app_opened"
             case .signinViewed: "signin_viewed"
             case .signinCompleted: "signin_completed"
+            case .signinStarted: "signin_started"
+            case .signinEnded: "signin_ended"
+            case .signedOutChoice: "signed_out_choice"
             case .lichessAttachViewed: "lichess_attach_viewed"
             case .lichessAttachSkipped: "lichess_attach_skipped"
             case .gameStarted: "game_started"
@@ -154,7 +162,9 @@ extension Telemetry {
             switch self {
             case .appOpened(let first): ["first": first]
             case .signinViewed: [:]
-            case .signinCompleted(let provider): ["provider": provider.rawValue]
+            case .signinCompleted(let provider), .signinStarted(let provider): ["provider": provider.rawValue]
+            case .signinEnded(let outcome): ["outcome": outcome]
+            case .signedOutChoice(let choice): ["choice": choice]
             case .lichessAttachViewed(let place), .lichessAttachSkipped(let place): ["where": place.rawValue]
             case .gameStarted(let kind): ["kind": kind.rawValue]
             case .gameFinished(let kind, let result, let plies): ["kind": kind.rawValue, "result": result, "plies": plies]

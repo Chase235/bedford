@@ -16,6 +16,7 @@ struct OpenDocumentTests {
         let delegate = AppDelegate(model: harness.model)
         delegate.application(NSApplication.shared, open: [URL(string: "app.bedford://oauth?code=x")!, sampleURL])
         #expect(delegate.pendingFile == sampleURL)
+        #expect(delegate.pendingSignInLink == URL(string: "app.bedford://oauth?code=x"))
         #expect(harness.model.replay == nil)
 
         await harness.model.start()

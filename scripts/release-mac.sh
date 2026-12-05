@@ -10,11 +10,11 @@
 #   2. A team API key with Developer access, from appstoreconnect.apple.com/access/integrations/api, then
 #      xcrun notarytool store-credentials bedford-notary --key ~/Downloads/AuthKey_*.p8
 #
-# BEDFORD_VERSION sets the version (default 0.2.1). --unsigned makes a local test image that is not for sharing.
+# BEDFORD_VERSION sets the version (default 0.2.2). --unsigned makes a local test image that is not for sharing.
 set -euo pipefail
 root="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$root"
-version="${BEDFORD_VERSION:-0.2.1}"
+version="${BEDFORD_VERSION:-0.2.2}"
 unsigned=false
 [ "${1:-}" = "--unsigned" ] && unsigned=true
 

@@ -226,4 +226,116 @@ struct AppLivePathTests {
             #expect(words != Words.failure(LichessError.transport("")))
         }
     }
+
+    // A sign-in that waits on Lichess
+
+    @Test("A sign-in left waiting on Lichess can be cancelled, and Sign in comes back")
+    func cancelWaitingSignIn() async {
+        let flow = HeldSignIn()
+        let model = model(ScriptedTransport(bodies: [:]), tokens: MemoryTokenStore(), signIn: flow)
+        await model.startSession()
+        let signing = Task { await model.signIn() }
+        #expect(await eventually { flow.isWaiting && model.session == .signingIn })
+        await model.cancelSignIn()
+        await signing.value
+        #expect(model.session == .signedOut(notice: nil))
+    }
+
+    @Test("A Lichess return link that reaches the app outside the sheet finishes the sign-in")
+    func returnLinkFinishesSignIn() async {
+        let transport = ScriptedTransport(bodies: [
+            "/api/token": (200, #"{"token_type":"Bearer","access_token":"lio_x","expires_in":31536000}"#),
+            "/api/account": (200, Self.account),
+            "/api/account/playing": (200, #"{"nbMyTurn":0,"nowPlaying":[]}"#),
+            "/api/games/user/Bobby": (200, ""),
+        ])
+        let flow = HeldSignIn()
+        let model = model(transport, tokens: MemoryTokenStore(), signIn: flow)
+        await model.startSession()
+        let signing = Task { await model.signIn() }
+        #expect(await eventually { flow.isWaiting && model.session == .signingIn })
+        #expect(await model.openSignInLink(URL(string: "app.bedford://oauth?code=c&state=\(HeldSignIn.state)")!))
+        await signing.value
+        defer { model.eventsTask?.cancel() }
+        #expect(model.session == .signedIn(name: "Bobby"))
+    }
+
+    @Test("Create a free Lichess account starts the same sign-in on Lichess's sign-up form")
+    func createAccountStart() async {
+        let flow = HeldSignIn()
+        let model = model(ScriptedTransport(bodies: [:]), tokens: MemoryTokenStore(), signIn: flow)
+        await model.startSession()
+        let signing = Task { await model.signIn(start: .createAccount) }
+        #expect(await eventually { flow.isWaiting && model.session == .signingIn })
+        #expect(flow.starts == [.createAccount])
+        await model.cancelSignIn()
+        await signing.value
+    }
+
+    @Test("A second press while Lichess is open never starts a second sign-in")
+    func secondPressIgnored() async {
+        let flow = HeldSignIn()
+        let model = model(ScriptedTransport(bodies: [:]), tokens: MemoryTokenStore(), signIn: flow)
+        await model.startSession()
+        let signing = Task { await model.signIn() }
+        #expect(await eventually { flow.isWaiting && model.session == .signingIn })
+        await model.signIn(start: .createAccount)
+        #expect(flow.starts == [.signIn])
+        await model.cancelSignIn()
+        await signing.value
+    }
+
+    @Test("A return link for another sign-in is refused, and the wait goes on")
+    func strangerLinkRefused() async {
+        let flow = HeldSignIn()
+        let model = model(ScriptedTransport(bodies: [:]), tokens: MemoryTokenStore(), signIn: flow)
+        await model.startSession()
+        let signing = Task { await model.signIn() }
+        #expect(await eventually { flow.isWaiting && model.session == .signingIn })
+        #expect(!(await model.openSignInLink(URL(string: "app.bedford://oauth?code=c&state=other")!)))
+        #expect(model.session == .signingIn)
+        await model.cancelSignIn()
+        await signing.value
+    }
+
+    @Test("A return link that arrives with no sign-in waiting says to sign in again")
+    func lateLinkSaysSo() async {
+        let model = model(ScriptedTransport(bodies: [:]), tokens: MemoryTokenStore(), signIn: HeldSignIn())
+        await model.startSession()
+        #expect(!(await model.openSignInLink(URL(string: "app.bedford://oauth?code=c&state=gone")!)))
+        #expect(model.session == .signedOut(notice: Words.lateSignIn))
+    }
+}
+
+@Suite("The wait for Lichess")
+struct SignInWaitTests {
+    @Test("Only a link on the app's scheme with this sign-in's state ends the wait")
+    func onlyItsOwnLink() async throws {
+        let link: URL = try await withCheckedThrowingContinuation { continuation in
+            let wait = SignInWait(state: "s1", scheme: "app.bedford", resume: OneResume(continuation))
+            #expect(!wait.deliver(URL(string: "app.bedford://oauth?code=c&state=s2")!))
+            #expect(!wait.deliver(URL(string: "https://lichess.org/?code=c&state=s1")!))
+            #expect(wait.deliver(URL(string: "app.bedford://oauth?code=c&state=s1")!))
+            wait.cancel()
+        }
+        #expect(link.absoluteString == "app.bedford://oauth?code=c&state=s1")
+    }
+
+    @Test("Cancel ends the wait as closing the sheet does")
+    func cancelEnds() async {
+        await #expect(throws: SignInError.cancelled) {
+            let _: URL = try await withCheckedThrowingContinuation { continuation in
+                SignInWait(state: "s", scheme: "app.bedford", resume: OneResume(continuation)).cancel()
+            }
+        }
+    }
+
+    @Test("A return link becomes a grant, and Lichess's refusal becomes a cancel")
+    func linkToGrant() throws {
+        let grant = try SignInGrant(link: URL(string: "app.bedford://oauth?code=c&state=s")!, verifier: "v", expectedState: "s")
+        #expect(grant == SignInGrant(code: "c", verifier: "v", state: "s", expectedState: "s"))
+        #expect(throws: SignInError.cancelled) {
+            try SignInGrant(link: URL(string: "app.bedford://oauth?error=access_denied&state=s")!, verifier: "v", expectedState: "s")
+        }
+    }
 }

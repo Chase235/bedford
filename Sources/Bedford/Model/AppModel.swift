@@ -6,9 +6,9 @@ import Foundation
 import Game
 import Lichess
 import Observation
-import Telemetry
 import Review
 import Rules
+import Telemetry
 
 /// What the main area shows.
 public enum Surface: Sendable, Hashable {
@@ -95,6 +95,8 @@ public final class AppModel {
     // What the views read
 
     public internal(set) var session: SessionState = .signedOut(notice: nil)
+    /// False until launch has read the token and asked Lichess, while `session` still holds its starting value.
+    public internal(set) var sessionKnown = false
     var list = GameList()
     public internal(set) var listStatus = ListStatus()
     public internal(set) var surface: Surface = .overview {
@@ -300,6 +302,7 @@ public final class AppModel {
     }
 
     func establishSession() async {
+        defer { sessionKnown = true }
         do {
             let account = try await client.account()
             username = account.username
@@ -350,11 +353,14 @@ public final class AppModel {
 
     // Session
 
-    public func signIn() async {
+    /// Signs in through Lichess. `.createAccount` opens Lichess's sign-up form first, and the new account comes back
+    /// through the same return link.
+    public func signIn(start: SignInStart = .signIn) async {
         guard case .signedOut = session else { return }
         session = .signingIn
+        Telemetry.capture(.signinStarted(provider: .lichess))
         do {
-            let grant = try await services.signIn.authorize(config: config)
+            let grant = try await services.signIn.authorize(config: config, start: start)
             await tell(.unknown("signing in"))
             try await client.completeSignIn(
                 code: grant.code, verifier: grant.verifier, state: grant.state, expectedState: grant.expectedState
@@ -363,8 +369,10 @@ public final class AppModel {
             username = account.username
             playingCountHint = account.count?.playing ?? 0
             session = .signedIn(name: account.username)
+            Telemetry.capture(.signinCompleted(provider: .lichess))
             await afterSignIn()
         } catch SignInError.cancelled {
+            Telemetry.capture(.signinEnded(outcome: "cancelled"))
             session = .signedOut(notice: nil)
             await tell(.signedOut)
         } catch {
@@ -372,9 +380,28 @@ public final class AppModel {
                 if case .failed(let text) = error { return text }
                 return nil
             } ?? Words.failure(error)
+            Telemetry.capture(.signinEnded(outcome: "failed"))
             session = .signedOut(notice: words)
             await tell(.signedOut)
         }
+    }
+
+    /// Ends a sign-in that is waiting on Lichess. Sign in comes back with no notice.
+    public func cancelSignIn() async {
+        guard session == .signingIn else { return }
+        await services.signIn.cancel()
+    }
+
+    /// A Lichess return link that reached the app outside the sheet. It finishes the sign-in that is waiting. One that
+    /// arrives after that sign-in ended, as after a relaunch, cannot be used, and the player is told to sign in again.
+    @discardableResult
+    public func openSignInLink(_ link: URL) async -> Bool {
+        if session == .signingIn { return await services.signIn.deliver(link) }
+        if case .signedOut = session {
+            Telemetry.capture(.signinEnded(outcome: "late_link"))
+            session = .signedOut(notice: Words.lateSignIn)
+        }
+        return false
     }
 
     public func signOut() async {
