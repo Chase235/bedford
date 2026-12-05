@@ -51,15 +51,25 @@ struct OpenDocumentTests {
         #expect(delegate.pendingFile == nil)
     }
 
-    @Test("The bundle's Info.plist claims the PGN type as a viewer")
+    @Test("The bundle's Info.plist claims the PGN type as a viewer, and only a release build carries the update feed")
     func plist() throws {
         let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("scripts/build-app.sh")
         let text = try String(contentsOf: script, encoding: .utf8)
         let start = try #require(text.range(of: "<?xml"))
         let end = try #require(text.range(of: "</plist>"))
-        let xml = String(text[start.lowerBound..<end.upperBound]).replacingOccurrences(of: "${version}", with: "0.1.0")
-        let plist = try #require(try PropertyListSerialization.propertyList(from: Data(xml.utf8), format: nil) as? [String: Any])
+        let template = String(text[start.lowerBound..<end.upperBound]).replacingOccurrences(of: "${version}", with: "0.1.0")
+        func parse(_ updates: String) throws -> [String: Any] {
+            let xml = template.replacingOccurrences(of: "${updates}", with: updates)
+            return try #require(try PropertyListSerialization.propertyList(from: Data(xml.utf8), format: nil) as? [String: Any])
+        }
+        let plist = try parse("")
+        #expect(!Updates.isOn(plist))
+        let opening = try #require(text.range(of: "updates=\"<key>"))
+        let closing = try #require(text.range(of: "\"\nfi", range: opening.upperBound..<text.endIndex))
+        let release = try parse(String(text[text.index(opening.upperBound, offsetBy: -5)..<closing.lowerBound]))
+        #expect(Updates.isOn(release))
+        #expect(release["SUEnableAutomaticChecks"] as? Bool == true)
         let types = try #require(plist["CFBundleDocumentTypes"] as? [[String: Any]])
         #expect(types.first?["LSItemContentTypes"] as? [String] == ["com.apple.chess.pgn"])
         #expect(types.first?["CFBundleTypeRole"] as? String == "Viewer")

@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pendingFile: URL?
     /// A Lichess return link that relaunched the app waits for the session, which decides what it means.
     var pendingSignInLink: URL?
+    /// The launch card, while it shows. The main window waits behind it and appears at the handoff.
+    private var splash: SplashController?
     var sessionStarted = false
 
     init(model: AppModel) {
@@ -22,14 +24,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchTrace.mark("application did finish launching")
         FocusVisibility.watch()
+        Updates.start()
         let shell = StageWindow(model: model)
         LaunchTrace.mark("window and stage built")
-        shell.show()
-        LaunchClock.windowShown = .now
-        LaunchTrace.mark("window shown")
         self.shell = shell
         let presence = AppPresence(model: model, shell: shell)
         self.presence = presence
+        if Splash.shows(trace: LaunchTrace.isOn, idle: onReady != nil) {
+            let splash = SplashController(
+                image: Splash.loadImage(), reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            splash.onHandoff = { [weak self] in
+                self?.splash = nil
+                self?.showMainWindow()
+            }
+            self.splash = splash
+            // The menu is there from the start, so Command-Q and the rest work over the card.
+            shell.menu.install()
+            splash.start()
+        } else {
+            showMainWindow()
+        }
+        // While the card shows, the account, the list and the streams are read, the first screen is laid out and
+        // drawn behind it, and the library and the pieces load, so the window opens ready.
         Task {
             await model.startSession()
             presence.sessionStarted()
@@ -55,9 +71,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await model.loadLibrary()
                 LaunchTrace.mark("library of games loaded")
             }
+            if splash != nil { shell.stage.boardView.loadSpritesNow() }
             if LaunchTrace.isOn { finishTrace() }
             onReady?(shell)
         }
+    }
+
+    private func showMainWindow() {
+        guard let shell else { return }
+        shell.show()
+        LaunchClock.windowShown = .now
+        LaunchTrace.mark("window shown")
     }
 
     private func finishTrace() {
@@ -81,12 +105,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let splash {
+            splash.skip()
+            return true
+        }
         if !flag { presence?.showWindow() }
         return true
     }
 
     // Cmd-Tab sends no reopen, so coming to the front with the window closed shows it too.
-    func applicationDidBecomeActive(_ notification: Notification) { presence?.showWindow() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard splash == nil else { return }
+        presence?.showWindow()
+    }
 
     /// A quit the player asked for stops once when a placed move would be lost. A log out or a restart is not theirs to stop.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

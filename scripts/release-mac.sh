@@ -10,11 +10,14 @@
 #   2. A team API key with Developer access, from appstoreconnect.apple.com/access/integrations/api, then
 #      xcrun notarytool store-credentials bedford-notary --key ~/Downloads/AuthKey_*.p8
 #
-# BEDFORD_VERSION sets the version (default 0.2.2). --unsigned makes a local test image that is not for sharing.
+# Signed releases also write dist/appcast.xml, the Sparkle update feed. Upload it beside Bedford.dmg on the release.
+# Its EdDSA key was made once with .build/artifacts/sparkle/Sparkle/bin/generate_keys and lives in the login Keychain.
+#
+# BEDFORD_VERSION sets the version (default 0.2.3). --unsigned makes a local test image that is not for sharing.
 set -euo pipefail
 root="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$root"
-version="${BEDFORD_VERSION:-0.2.2}"
+version="${BEDFORD_VERSION:-0.2.3}"
 unsigned=false
 [ "${1:-}" = "--unsigned" ] && unsigned=true
 
@@ -25,11 +28,16 @@ if ! $unsigned; then
         || { echo "No notary credentials under the profile bedford-notary. See step 2 at the top of this script."; exit 1; }
 fi
 
-BEDFORD_SIGN=adhoc BEDFORD_VERSION="$version" BEDFORD_ARCH=arm64 ./scripts/build-app.sh >/dev/null
+release=1
+$unsigned && release=0
+BEDFORD_SIGN=adhoc BEDFORD_RELEASE="$release" BEDFORD_VERSION="$version" BEDFORD_ARCH=arm64 ./scripts/build-app.sh >/dev/null
 app="build/Bedford.app"
 [ "$(lipo -archs "$app/Contents/MacOS/Bedford")" = "arm64" ] || { echo "The executable is not arm64 alone."; exit 1; }
 
 if ! $unsigned; then
+    for part in Versions/B/Autoupdate Versions/B/Updater.app ""; do
+        codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/Frameworks/Sparkle.framework/$part"
+    done
     codesign --force --options runtime --timestamp --sign "$identity" "$app"
     codesign --verify --strict --deep "$app"
 fi
@@ -54,5 +62,33 @@ if ! $unsigned; then
     spctl --assess --type open --context context:primary-signature -v "$dmg"
 fi
 $unsigned || cp "$dmg" dist/Bedford.dmg
+
+# The update feed: one item for this release, signed with the EdDSA key Sparkle's generate_keys keeps in the login
+# Keychain. dist/notes.md, written before the release, becomes the notes in Sparkle's window. Upload appcast.xml
+# beside Bedford.dmg on the release, where the app reads it at releases/latest/download/appcast.xml.
+if ! $unsigned; then
+    signature="$(.build/artifacts/sparkle/Sparkle/bin/sign_update "$dmg")"
+    notes=""
+    [ -f dist/notes.md ] && notes="$(sed -n 's/^- \(.*\)$/<li>\1<\/li>/p' dist/notes.md | sed 's/`//g')"
+    cat > dist/appcast.xml <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Bedford</title>
+    <item>
+      <title>Bedford ${version}</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>${version}</sparkle:version>
+      <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <link>https://github.com/Chase235/bedford/releases/tag/v${version}</link>
+      <description><![CDATA[<ul>${notes}</ul>]]></description>
+      <enclosure url="https://github.com/Chase235/bedford/releases/download/v${version}/Bedford.dmg" ${signature} type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+EOF
+    echo "Wrote dist/appcast.xml"
+fi
 shasum -a 256 "$dmg"
 echo "Wrote $dmg$($unsigned || echo ' and dist/Bedford.dmg')"

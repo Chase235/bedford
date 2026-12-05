@@ -22,6 +22,12 @@ cp "$bin" "$app/Contents/MacOS/Bedford"
 for bundle in "$(dirname "$bin")"/*.bundle; do
     [ -d "$bundle" ] && cp -R "$bundle" "$app/Contents/Resources/"
 done
+# Sparkle, the updater, sits in Contents/Frameworks. Bedford is not sandboxed, so Sparkle's XPC services are left out.
+frameworks="$app/Contents/Frameworks"
+mkdir -p "$frameworks"
+ditto "$(dirname "$bin")/Sparkle.framework" "$frameworks/Sparkle.framework"
+rm -rf "$frameworks/Sparkle.framework/Versions/B/XPCServices" "$frameworks/Sparkle.framework/XPCServices"
+install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/Bedford"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 # macOS shrinks an icon that has only an icns onto a gray or black plate. The compiled Icon Composer package fills the
 # tile. actool comes with Xcode, so a Mac with only the command line tools keeps the icns.
@@ -33,7 +39,14 @@ if xcrun --find actool >/dev/null 2>&1; then
     rm -rf "$icon"
 fi
 
-version="${BEDFORD_VERSION:-0.2.2}"
+version="${BEDFORD_VERSION:-0.2.3}"
+# Only a release build carries the update feed and key, so a build made here is never replaced by a public one.
+updates=""
+if [ "${BEDFORD_RELEASE:-}" = "1" ]; then
+    updates="<key>SUFeedURL</key><string>https://github.com/Chase235/bedford/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>j34X2uJt0hbOy6B9Tx+0eNpmiA1NmjyHIc4Ly+/5/4U=</string>
+    <key>SUEnableAutomaticChecks</key><true/>"
+fi
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -47,7 +60,8 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${version}</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>${version}</string>
+    ${updates}
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -88,6 +102,11 @@ cat > "$app/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+
+# Sparkle's helpers are signed before the framework, and the framework before the app.
+for part in Versions/B/Autoupdate Versions/B/Updater.app ""; do
+    codesign --force --sign - "$frameworks/Sparkle.framework/$part" >/dev/null 2>&1
+done
 
 identity=""
 if [ "${BEDFORD_SIGN:-}" != "adhoc" ]; then

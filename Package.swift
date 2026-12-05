@@ -13,6 +13,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/PostHog/posthog-ios.git", from: "3.59.3"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     targets: [
         .target(name: "ChessCore", path: "Vendor/ChessCore/Sources", swiftSettings: fast),
@@ -26,9 +27,12 @@ let package = Package(
         .target(name: "Telemetry", dependencies: ["Game", .product(name: "PostHog", package: "posthog-ios")]),
         .target(
             name: "BedfordApp",
-            dependencies: ["Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Board", "Telemetry"],
+            dependencies: [
+                "Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Board", "Telemetry",
+                .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
+            ],
             path: "Sources/Bedford",
-            resources: [.copy("Resources/Clips"), .copy("Resources/AppIcons")]
+            resources: [.copy("Resources/Clips"), .copy("Resources/AppIcons"), .copy("Resources/Splash")]
         ),
         .executableTarget(name: "Bedford", dependencies: ["BedfordApp"], path: "Sources/BedfordMain"),
         .executableTarget(name: "BoardSnap", dependencies: ["Board", "Design", "Rules"]),

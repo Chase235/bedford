@@ -60,7 +60,7 @@ Green, lime, slate, and sand and blue. Give each game its own, or set one for al
 
 ## Get Bedford
 
-Bedford runs on a Mac with Apple silicon and macOS 26 or later. [Download Bedford.dmg](https://github.com/Chase235/bedford/releases/latest/download/Bedford.dmg) (7.8 MB, notarized by Apple) and sign in with your Lichess account. Puzzles, Watch and games on your own Mac work without it.
+Bedford runs on a Mac with Apple silicon and macOS 26 or later. [Download Bedford.dmg](https://github.com/Chase235/bedford/releases/latest/download/Bedford.dmg) (9.2 MB, notarized by Apple) and sign in with your Lichess account. Puzzles, Watch and games on your own Mac work without it.
 
 This is an early build for friends. [Let me know](https://github.com/Chase235/bedford/issues) what breaks, and what feels off in the design or in play.
 
@@ -70,11 +70,13 @@ Bedford does not evaluate the game you are playing, and it never uses the Bot AP
 
 ## What Bedford reads and sends
 
-Bedford talks to two services. Lichess holds your games, and PostHog counts how the app is used.
+Bedford talks to three services. Lichess holds your games, PostHog counts how the app is used, and GitHub holds its updates.
 
 From Lichess, Bedford reads your account, your games and challenges, and the public pages of an opponent you open with Cmd-I. It sends the moves, offers, challenges and chat you make, and the positions you ask it to evaluate. The Lichess sign-in token stays in the Mac's Keychain and goes nowhere but lichess.org.
 
-To PostHog, Bedford sends the screen that is open, a game you start or finish, a puzzle solved or missed, a setting changed, a move refused, three clicks on one spot within a second, and crashes. It sends the words of any notice the app shows, which can name an opponent. With these go your Mac's model, macOS version, screen size, language and time zone. All of it goes to Bedford's own PostHog project on PostHog's US servers. Bedford never sends your email, your Lichess token, chat text, or a position or move from a game in progress. Set Share usage with Bedford to Off in Settings and it sends nothing.
+To PostHog, Bedford sends the screen that is open, a game you start or finish, a puzzle solved or missed, a setting changed, the steps of a sign-in, a move refused, three clicks on one spot within a second, and crashes. It sends the words of any notice the app shows, which can name an opponent. With these go your Mac's model, macOS version, screen size, language and time zone. All of it goes to Bedford's own PostHog project on PostHog's US servers. Bedford never sends your email, your Lichess token, chat text, or a position or move from a game in progress. Set Share usage with Bedford to Off in Settings and it sends nothing.
+
+Once a day, Bedford asks GitHub whether a newer version is out. The request carries Bedford's version and nothing else.
 
 ## Build it yourself
 

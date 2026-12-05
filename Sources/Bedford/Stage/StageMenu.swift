@@ -50,6 +50,7 @@ public final class StageMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private func applicationMenu() -> NSMenu {
         let m = NSMenu()
         m.addItem(withTitle: "About Bedford", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if let updates = Updates.menuItem() { m.addItem(updates) }
         m.addItem(.separator())
         m.addItem(commandItem(.settings, title: "Settings\u{2026}"))
         m.addItem(.separator())

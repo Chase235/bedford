@@ -22,7 +22,7 @@ final class WordmarkLayer: CAShapeLayer {
 
     private static let drawing: [[SVGPathData.Element]] = pathData.map { (try? SVGPathData.parse($0)) ?? [] }
 
-    private static func outline() -> CGMutablePath {
+    static func outline() -> CGMutablePath {
         let path = CGMutablePath()
         for elements in drawing { path.addPath(SVGPathData.path(elements)) }
         return path

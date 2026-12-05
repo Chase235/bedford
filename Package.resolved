@@ -1,5 +1,5 @@
 {
-  "originHash" : "da931576a277e1d8922e26ff112280ccc71b2647d14dbe026b4bc4942abd2793",
+  "originHash" : "332e7345d43c841401cdd0c9e8eb3954b5e858e40423300c179c638bd3feb362",
   "pins" : [
     {
       "identity" : "posthog-ios",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "a4deb7222130189d7cab89682fd3475ee0ed6e2d",
         "version" : "3.98.2"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     }
   ],
