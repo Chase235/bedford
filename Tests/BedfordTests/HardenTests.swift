@@ -114,7 +114,7 @@ struct StripHardenTests {
             #expect(sprite.backgroundColor == nil)
         }
         let plates = strip.layer?.sublayers?.filter {
-            $0.backgroundColor != nil && !$0.isHidden && $0.opacity > 0 && $0.frame.minX < strip.bounds.width / 2
+            $0 !== strip.sideMark && $0.backgroundColor != nil && !$0.isHidden && $0.opacity > 0 && $0.frame.minX < strip.bounds.width / 2
         } ?? []
         #expect(plates.isEmpty)
         #expect(StageMetrics.takenHeight == 16)

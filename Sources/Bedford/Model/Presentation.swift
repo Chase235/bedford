@@ -219,10 +219,10 @@ enum Presenter {
     ) -> String {
         if let viewing {
             guard snapshot.result == nil else {
-                return viewing == 0 ? "Start of the game. Down returns." : "Move \(viewing) of \(snapshot.moves.count). Down returns."
+                return viewing == 0 ? "Start of the game. Down returns." : MoveCount.text(ply: viewing, total: snapshot.moves.count) + ". Down returns."
             }
             let back = " Down or Back to now returns."
-            return viewing == 0 ? "Start of the game." + back : "Move \(viewing) of \(snapshot.moves.count), looking back." + back
+            return viewing == 0 ? "Start of the game." + back : MoveCount.text(ply: viewing, total: snapshot.moves.count) + ", looking back." + back
         }
         if let notice = snapshot.notice { return notice }
         if let result = snapshot.result { return reviewNotice ?? result.statusLine }

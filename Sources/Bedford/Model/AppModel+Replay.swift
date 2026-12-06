@@ -572,7 +572,7 @@ extension AppModel {
             status = held.mode == .review ? "Review. Start of the game." : "Start of the game."
         } else {
             let prefix = held.mode == .review ? "Review. " : ""
-            status = prefix + "Move \(ply) of \(total)." + (isEnd ? " " + (Self.result(of: record)?.statusLine ?? "") : "")
+            status = prefix + MoveCount.text(ply: ply, total: total) + "." + (isEnd ? " " + (Self.result(of: record)?.statusLine ?? "") : "")
         }
 
         var controls: WatchControls?

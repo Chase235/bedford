@@ -382,7 +382,7 @@ struct CopyGameTests {
         #expect(copied == ["Anderssen v Kieseritzky, A match 1851\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0"])
         #expect(model.replay?.statusLine == "Copied the game.")
         await model.step(.forward)
-        #expect(model.replay?.statusLine == "Move 1 of 6.")
+        #expect(model.replay?.statusLine == "Move 1 of 3.")
 
         #expect(await model.openReview(of: "df01legl") == .opened)
         await model.run(.copyGame)

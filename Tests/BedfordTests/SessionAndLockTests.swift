@@ -186,7 +186,7 @@ struct PermitTests {
         #expect(state.statusLine == "Review. Left and Right step through the game.")
         await model.step(.back)
         #expect(model.replay?.ply == 12)
-        #expect(model.replay?.statusLine == "Review. Move 12 of 13.")
+        #expect(model.replay?.statusLine == "Review. Move 6 of 7.")
         await model.step(.start)
         #expect(model.replay?.ply == 0)
         await model.step(.end)

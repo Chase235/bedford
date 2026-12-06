@@ -174,11 +174,11 @@ extension AppModel {
         case .solved:
             let missed = run.firstResult == false ? PuzzleWords.countsAsMissed : nil
             let solved = [PuzzleWords.solved, missed, PuzzleWords.change(desk.rating, desk.change)].compactMap { $0 }
-            status = ply < total ? "Move \(ply) of \(total)." : solved.joined(separator: " ")
+            status = ply < total ? MoveCount.text(ply: ply, total: total) + "." : solved.joined(separator: " ")
             actions = [.next]
         case .shown:
             let shown = [PuzzleWords.shown, PuzzleWords.change(desk.rating, desk.change), PuzzleWords.steps].compactMap { $0 }
-            status = ply < total ? "Move \(ply) of \(total)." : shown.joined(separator: " ")
+            status = ply < total ? MoveCount.text(ply: ply, total: total) + "." : shown.joined(separator: " ")
             actions = [.next]
         }
         desk.beat += 1

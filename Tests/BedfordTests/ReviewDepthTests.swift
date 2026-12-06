@@ -194,7 +194,7 @@ struct ReviewDepthTests {
         #expect(model.command(.nextMarked)?.isAvailable == false)
         await model.run(.previousMarked)
         #expect(model.replay?.ply == 10)
-        #expect(model.replay?.statusLine == "Review. Move 10 of 13. Blunder.")
+        #expect(model.replay?.statusLine == "Review. Move 5 of 7. Blunder.")
         await model.run(.previousMarked)
         #expect(model.replay?.ply == 8)
         #expect(model.command(.previousMarked)?.isAvailable == false)

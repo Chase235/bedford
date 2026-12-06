@@ -134,6 +134,7 @@ struct StripNameBesideStatusTests {
         #expect(strip.reservedRight > 0)
         let name = rig.model.play?.bottom.name ?? ""
         let available = strip.bounds.width - strip.reservedForClock - strip.reservedRight - StageMetrics.textGap
+            - StripView.sideMarkSize - StageMetrics.textGap
         if !strip.showsName { #expect(Faces.width(name, TypeRoles.name) > available) }
     }
 }

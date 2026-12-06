@@ -200,7 +200,7 @@ struct DemoPlayTests {
 
         await model.step(.back)
         play = try #require(model.play)
-        #expect(play.statusLine == "Move 14 of 15, looking back. Down or Back to now returns.")
+        #expect(play.statusLine == "Move 7 of 8, looking back. Down or Back to now returns.")
         #expect(play.board.viewingEarlier)
         #expect(play.board.movableSide == nil)
         #expect(play.actions.isEmpty)
@@ -309,7 +309,7 @@ struct StatusLineTests {
 
     @Test("Looking back, and the moves typed so far")
     func lookingBack() {
-        #expect(line(snapshot("e4 e5 Nf3 Nc6"), viewing: 2) == "Move 2 of 4, looking back. Down or Back to now returns.")
+        #expect(line(snapshot("e4 e5 Nf3 Nc6"), viewing: 2) == "Move 1 of 2, looking back. Down or Back to now returns.")
         #expect(line(snapshot("e4 e5 Nf3 Nc6"), viewing: 0) == "Start of the game. Down or Back to now returns.")
         let typed = TypedMove.match("Nf", in: position(""))
         #expect(line(snapshot("", side: .white), typed: typed) == "Nf3. Return plays it.")

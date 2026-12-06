@@ -44,6 +44,9 @@ public final class StripView: NSView {
     public var now: @MainActor () -> ContinuousClock.Instant = { .now }
 
     private let nameLayer = QuietTextLayer()
+    /// The side's color before the name, as Lichess marks its players, so the rows say who has which pieces.
+    let sideMark = QuietLayer()
+    static let sideMarkSize: CGFloat = 10
     private let ratingLayer = QuietTextLayer()
     private let leadLayer = QuietTextLayer()
     private let clockLayer = QuietTextLayer()
@@ -74,6 +77,9 @@ public final class StripView: NSView {
         guard let root = layer else { return }
         for item in [takenHost, plateLayer] { root.addSublayer(item) }
         for item in [nameLayer, ratingLayer, leadLayer, clockLayer] { root.addSublayer(item) }
+        sideMark.cornerRadius = Self.sideMarkSize / 2
+        sideMark.borderWidth = 1
+        root.addSublayer(sideMark)
         plateLayer.opacity = 0
     }
 
@@ -100,12 +106,17 @@ public final class StripView: NSView {
         guard let state else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            for item in [nameLayer, ratingLayer, leadLayer, clockLayer, plateLayer, takenHost] { item.isHidden = true }
+            for item in [nameLayer, ratingLayer, leadLayer, clockLayer, plateLayer, takenHost, sideMark] { item.isHidden = true }
             CATransaction.commit()
             return
         }
         let name = [state.title, state.name].compactMap { $0 }.joined(separator: " ")
         Ink.set(nameLayer, name, role: TypeRoles.name, colors: colors, scale: scale)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sideMark.backgroundColor = Self.sideFill(state.side).cgColor()
+        sideMark.borderColor = colors.textFaint.cgColor()
+        CATransaction.commit()
         Ink.set(ratingLayer, state.rating.map(String.init) ?? "", role: TypeRoles.data, colors: colors, scale: scale)
         Ink.set(leadLayer, state.leadText ?? "", role: TypeRoles.dataRaised, colors: colors, scale: scale)
         refreshClock()
@@ -130,15 +141,20 @@ public final class StripView: NSView {
         let gap = StageMetrics.textGap
         let nameLine = Faces.lineHeight(TypeRoles.name)
         let dataLine = Faces.lineHeight(TypeRoles.data)
-        let available = max(0, size.width - clockReserve - reservedRight - gap)
+        let mark = Self.sideMarkSize + gap
+        let available = max(0, size.width - clockReserve - reservedRight - gap - mark)
         let name = (nameLayer.string as? String) ?? ""
         let whole = Faces.width(name, TypeRoles.name)
         // Beside the status line's buttons a cut name reads as another word, so it goes whole or not at all.
         showsName = !clockOnly && (reservedRight == 0 || whole <= available)
         let nameWidth = showsName ? min(whole, available) : 0
         nameLayer.isHidden = !showsName
-        nameLayer.frame = CGRect(x: 0, y: ((size.height - nameLine) / 2).rounded(.down), width: nameWidth, height: nameLine)
-        var x = showsName ? nameWidth + gap : 0
+        sideMark.isHidden = !showsName
+        let nameY = ((size.height - nameLine) / 2).rounded(.down)
+        sideMark.frame = CGRect(
+            x: 0, y: (nameY + (nameLine - Self.sideMarkSize) / 2).rounded(), width: Self.sideMarkSize, height: Self.sideMarkSize)
+        nameLayer.frame = CGRect(x: showsName ? mark : 0, y: nameY, width: nameWidth, height: nameLine)
+        var x = showsName ? mark + nameWidth + gap : 0
 
         let rating = (ratingLayer.string as? String) ?? ""
         let ratingWidth = Faces.width(rating, TypeRoles.data)
@@ -343,9 +359,25 @@ public final class StripView: NSView {
 
     // MARK: Accessibility
 
+    var nameFrame: CGRect { nameLayer.frame }
+
+    /// White's disc is the light of the app's text, Black's nearly black; both carry a ring so either reads on either
+    /// appearance.
+    static func sideFill(_ side: Side) -> SRGB {
+        side == .white ? SRGB(hex: 0xEAEDF0) : SRGB(hex: 0x0A0C0E)
+    }
+
+    static func luminance(_ c: SRGB) -> Double {
+        func lin(_ v: UInt8) -> Double {
+            let s = Double(v) / 255
+            return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
+    }
+
     private func accessibilityText() -> String {
         guard let state else { return "" }
-        var parts = [[state.title, state.name].compactMap { $0 }.joined(separator: " ")]
+        var parts = [[state.title, state.name].compactMap { $0 }.joined(separator: " "), state.side == .white ? "White" : "Black"]
         if showsDetails, let rating = state.rating { parts.append("rated \(rating)") }
         if let clock = state.clock { parts.append("clock \(clock.text(at: now()))") }
         if state.isToMove { parts.append("to move") }
