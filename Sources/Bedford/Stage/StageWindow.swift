@@ -83,13 +83,18 @@ public final class StageWindow: NSObject, NSWindowDelegate {
         if !restored { window.center() }
         window.makeKeyAndOrderFront(nil)
         menu.install()
-        model.setWindowVisible(window.occlusionState.contains(.visible))
+        setVisible(window.occlusionState.contains(.visible))
     }
 
     /// The Bool that `setFrameAutosaveName` returns says only whether the name was free, so the saved frame is read where
     /// AppKit keeps it.
     static func hasSavedFrame(named name: String, defaults: UserDefaults = .standard) -> Bool {
         defaults.string(forKey: "NSWindow Frame \(name)") != nil
+    }
+
+    private func setVisible(_ visible: Bool) {
+        model.setWindowVisible(visible)
+        stage.windowShows = visible
     }
 
     // MARK: NSWindowDelegate
@@ -99,13 +104,13 @@ public final class StageWindow: NSObject, NSWindowDelegate {
     }
 
     public func windowDidChangeOcclusionState(_ notification: Notification) {
-        model.setWindowVisible(window.occlusionState.contains(.visible))
+        setVisible(window.occlusionState.contains(.visible))
     }
 
-    public func windowDidMiniaturize(_ notification: Notification) { model.setWindowVisible(false) }
+    public func windowDidMiniaturize(_ notification: Notification) { setVisible(false) }
 
     public func windowDidDeminiaturize(_ notification: Notification) {
-        model.setWindowVisible(window.occlusionState.contains(.visible))
+        setVisible(window.occlusionState.contains(.visible))
     }
 
     public func windowWillEnterFullScreen(_ notification: Notification) {

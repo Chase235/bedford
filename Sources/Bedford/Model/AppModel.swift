@@ -314,7 +314,6 @@ public final class AppModel {
             playingCountHint = account.count?.playing ?? 0
             session = .signedIn(name: account.username)
             journeys.lichessPuzzles = account.perfs?["puzzle"]
-            journeys.lichessPuzzles = account.perfs?["puzzle"]
             await afterSignIn()
         } catch LichessError.notSignedIn {
             session = .signedOut(notice: nil)
@@ -353,6 +352,7 @@ public final class AppModel {
         tried.lines = [:]
         listStatus = ListStatus()
         username = ""
+        journeys.lichessPuzzles = nil
         surface = .overview
         reconcileTimer()
         await tell(.signedOut)
@@ -375,6 +375,7 @@ public final class AppModel {
             let account = try await client.account()
             username = account.username
             playingCountHint = account.count?.playing ?? 0
+            journeys.lichessPuzzles = account.perfs?["puzzle"]
             session = .signedIn(name: account.username)
             Telemetry.capture(.signinCompleted(provider: .lichess))
             await afterSignIn()
@@ -588,7 +589,7 @@ public final class AppModel {
             let finished = try await client.finishedGames(max: 10)
             list.setFinished(finished, me: username)
             let me = username
-            Task { await journeys.scan(finished, me: me) }
+            Task { [weak self] in await self?.journeys.scan(finished, me: me) }
         } catch LichessError.unauthorized {
             await endSession(notice: Words.failure(LichessError.unauthorized))
         } catch {

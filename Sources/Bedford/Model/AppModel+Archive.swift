@@ -67,10 +67,10 @@ extension AppModel {
             archive.contents.state.watching.formUnion(list.games.map(\.id))
             var plan = ArchivePlan(holdings: archive.contents.state.holdings, ended: Set(asked))
             while let step = plan.next() {
-                let page = try await client.archivePage(step)
+                let (page, lines) = try await client.archivePageWithLines(step)
                 guard username == account, !Task.isCancelled else { return }
                 let fresh = archive.contents.add(page, me: account, zone: archive.zone)
-                plan.took(step, page: page, fresh: fresh.count)
+                plan.took(step, page: page, fresh: fresh.count, lines: lines)
                 archive.contents.state.holdings = plan.holdings
                 if plan.next() == nil {
                     archive.contents.state.watching = Set(list.games.map(\.id)).union(plan.stillInProgress)

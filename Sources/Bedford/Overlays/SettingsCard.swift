@@ -63,6 +63,7 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     private let signOut: OverlayButton
     private let done: OverlayButton
     private var watch: ModelWatch?
+    private var scrollObserver: (any NSObjectProtocol)?
 
     init(model: AppModel, settings: OverlaySettings) {
         self.model = model
@@ -92,7 +93,7 @@ final class SettingsCard: OverlayCardView, OverlayCard {
         scroll.wantsLayer = true
         scroll.layer?.mask = fade
         scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
+        scrollObserver = NotificationCenter.default.addObserver(
             forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.placeFades() } }
         addSubview(scroll)
@@ -280,6 +281,8 @@ final class SettingsCard: OverlayCardView, OverlayCard {
     func close() {
         watch?.stop()
         watch = nil
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObserver = nil
     }
 
     var accountLine: String {

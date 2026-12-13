@@ -387,6 +387,17 @@ public enum GameStreamEvent: Decodable, Sendable, Hashable {
         default: self = .unknown(type: type)
         }
     }
+
+    /// True once the status says the game is over, false while it is created or started, nil for a line with no status.
+    public var isFinal: Bool? {
+        let status: String
+        switch self {
+        case .gameFull(let full): status = full.state.status
+        case .gameState(let state): status = state.status
+        case .chatLine, .opponentGone, .unknown: return nil
+        }
+        return !["created", "started"].contains(status)
+    }
 }
 
 public struct FinishedPlayer: Codable, Sendable, Hashable {

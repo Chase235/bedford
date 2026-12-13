@@ -1,4 +1,5 @@
 import CoreGraphics
+import Synchronization
 
 /// Phosphor icons (phosphoricons.com, MIT, @phosphor-icons/core 2.1.1), regular weight unless named fill, on a 20 point
 /// box. Arcs and relative commands were resolved to absolute lines and curves when the paths were copied, so
@@ -9,7 +10,17 @@ public enum Icon: String, CaseIterable, Sendable {
     public static let box: CGFloat = 20
 
     /// Filled with the nonzero rule; each hole runs the other way round, as Phosphor draws it.
-    public var path: CGPath { SVGPathData.path((try? SVGPathData.parse(data)) ?? []) }
+    public var path: CGPath {
+        Self.parsed.withLock { cache in
+            if let path = cache[self] { return path }
+            let path = SVGPathData.path((try? SVGPathData.parse(data)) ?? [])
+            cache[self] = path
+            return path
+        }
+    }
+
+    /// Every layer that draws an icon asks for its path on each redraw, so each is parsed once.
+    private static let parsed = Mutex<[Icon: CGPath]>([:])
 
     private var data: String {
         switch self {

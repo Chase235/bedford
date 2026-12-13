@@ -87,15 +87,23 @@ public enum StreamLiveness {
         }
     }
 
+    /// What a stream that ends without an error is taken to mean.
+    public enum CleanEnd<T: Sendable>: Sendable {
+        case reopen
+        /// Ends when the last value that said anything said the stream is done. Otherwise reopens, up to `retries`
+        /// times in a row; a stream that stayed up for `ReopenSchedule.stableAfter` starts the count over.
+        case reopenUnlessFinal(retries: Int, isFinal: @Sendable (T) -> Bool?)
+    }
+
     /// Opens a stream, and opens it again when it ends or dies, on the schedule above. A refusal that retrying cannot mend ends it.
     public static func reopening<T: Sendable>(
         clock: any Clock<Duration>,
-        reopenAfterCleanEnd: Bool = true,
+        cleanEnd: CleanEnd<T> = .reopen,
         open: @escaping @Sendable () async throws -> AsyncThrowingStream<T, Error>
     ) -> AsyncThrowingStream<T, Error> {
         let (stream, continuation) = AsyncThrowingStream<T, Error>.makeStream()
         let task = Task {
-            await loop(clock: clock, reopenAfterCleanEnd: reopenAfterCleanEnd, open: open, into: continuation)
+            await loop(clock: clock, cleanEnd: cleanEnd, open: open, into: continuation)
         }
         continuation.onTermination = { _ in task.cancel() }
         return stream
@@ -112,18 +120,27 @@ public enum StreamLiveness {
 
     private static func loop<C: Clock<Duration>, T: Sendable>(
         clock: C,
-        reopenAfterCleanEnd: Bool,
+        cleanEnd: CleanEnd<T>,
         open: @Sendable () async throws -> AsyncThrowingStream<T, Error>,
         into continuation: AsyncThrowingStream<T, Error>.Continuation
     ) async {
         var schedule = ReopenSchedule()
+        var cleanEnds = 0
+        var isFinal = false
         while !Task.isCancelled {
             let opened = clock.now
             do {
-                for try await value in try await open() { continuation.yield(value) }
-                if !reopenAfterCleanEnd {
-                    continuation.finish()
-                    return
+                for try await value in try await open() {
+                    if case let .reopenUnlessFinal(_, final) = cleanEnd, let said = final(value) { isFinal = said }
+                    continuation.yield(value)
+                }
+                if case let .reopenUnlessFinal(retries, _) = cleanEnd {
+                    if opened.duration(to: clock.now) >= ReopenSchedule.stableAfter { cleanEnds = 0 }
+                    if isFinal || cleanEnds >= retries {
+                        continuation.finish()
+                        return
+                    }
+                    cleanEnds += 1
                 }
             } catch {
                 if isFatal(error) {

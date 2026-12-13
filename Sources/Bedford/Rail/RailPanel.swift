@@ -302,10 +302,10 @@ public final class RailPanel: NSView {
             prominent: true, reduceMotion: reduceMotion || window == nil)
 
         let routes: [(RailView, String, Icon, CGRect, TextLayer)] = [
-            (.games, "Games", .checkerboard, geometry.gamesSegment, gamesTitle),
-            (.puzzles, "Puzzles", .puzzlePiece, geometry.puzzlesSegment, puzzlesTitle),
-            (.journeys, "Journeys", .path, geometry.journeysSegment, journeysTitle),
-            (.watch, "Watch", .playCircle, geometry.watchSegment, watchTitle),
+            (.games, RailView.games.pageName, .checkerboard, geometry.gamesSegment, gamesTitle),
+            (.puzzles, RailView.puzzles.pageName, .puzzlePiece, geometry.puzzlesSegment, puzzlesTitle),
+            (.journeys, RailView.journeys.pageName, .path, geometry.journeysSegment, journeysTitle),
+            (.watch, RailView.watch.pageName, .playCircle, geometry.watchSegment, watchTitle),
         ]
         currentSegment.backgroundColor = palette[.surfaceRaised]
         let current = routes.first { $0.0 == content.view }?.3 ?? geometry.gamesSegment
@@ -497,10 +497,11 @@ public final class RailPanel: NSView {
     private func syncViews() {
         var wanted: [(RailTarget, CGRect, Bool, String, NSAccessibility.Role)] = []
         wanted.append((.newGame, geometry.newGame, false, "New game", .button))
-        wanted.append((.segment(.games), geometry.gamesSegment, false, "Games", .radioButton))
-        wanted.append((.segment(.watch), geometry.watchSegment, false, "Watch", .radioButton))
-        wanted.append((.segment(.puzzles), geometry.puzzlesSegment, false, "Puzzles", .radioButton))
-        wanted.append((.segment(.journeys), geometry.journeysSegment, false, "Journeys", .radioButton))
+        // In drawn order, top to bottom, which is the order VoiceOver walks the subviews.
+        wanted.append((.segment(.games), geometry.gamesSegment, false, RailView.games.pageName, .radioButton))
+        wanted.append((.segment(.puzzles), geometry.puzzlesSegment, false, RailView.puzzles.pageName, .radioButton))
+        wanted.append((.segment(.journeys), geometry.journeysSegment, false, RailView.journeys.pageName, .radioButton))
+        wanted.append((.segment(.watch), geometry.watchSegment, false, RailView.watch.pageName, .radioButton))
         if let line = geometry.movesLine { wanted.append((.moves, line, false, "Moves", .button)) }
         for entry in geometry.entries {
             let local = entry.frame.offsetBy(dx: 0, dy: -scroll)
@@ -571,7 +572,7 @@ public final class RailPanel: NSView {
             if hovered == target { hovered = nil }
         }
         listHost.frame = geometry.clip
-        listHost.setAccessibilityLabel(content.view == .games ? "Games" : "Watch")
+        listHost.setAccessibilityLabel(content.view.pageName)
     }
 
     func rowView(_ target: RailTarget) -> RailRowView? { views[target] }
@@ -884,6 +885,18 @@ public final class RailPanel: NSView {
 }
 
 /// Holds the row views of the list, clipped to the list's area so a row scrolled out of sight tracks nothing.
+extension RailView {
+    /// The name the rail draws on the route to this page.
+    var pageName: String {
+        switch self {
+        case .games: "Games"
+        case .watch: "Watch"
+        case .puzzles: "Puzzles"
+        case .journeys: "Journeys"
+        }
+    }
+}
+
 final class RailListHost: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

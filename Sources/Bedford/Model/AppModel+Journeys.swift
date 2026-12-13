@@ -49,7 +49,9 @@ extension AppModel {
     func startPlacement() async {
         guard let level = journeys.draft.level, let set = journeys.puzzleSet() else { return }
         let target = journeys.placementTarget
+        let mine = openGeneration
         let probes = await Task.detached(priority: .userInitiated) { Placement.probes(level: level, set: set, target: target) }.value
+        guard mine == openGeneration else { return }
         var lesson = Lesson(kind: .placement)
         lesson.probes = probes
         await openProbe(lesson)
@@ -128,7 +130,9 @@ extension AppModel {
         }
         lesson.goal = nil
         lesson.own = nil
+        let mine = openGeneration
         let pool = await desk.entries(for: step, in: journey)
+        guard mine == openGeneration else { return }
         guard let set = desk.puzzleSet(),
             let entry = desk.journal.nextPuzzle(
                 for: step, in: journey, entries: pool, global: puzzles.rating, easier: Lesson.easier(part)),
@@ -158,6 +162,7 @@ extension AppModel {
             return
         }
         lesson.goal = index
+        lesson.own = nil
         lesson.theme = ""
         lesson.rung = nil
         lesson.hint = nil
@@ -169,9 +174,20 @@ extension AppModel {
     /// in progress is held back until that game moves on.
     private func openOwnFork(_ lesson: Lesson, step: Step, in journey: Journey) async {
         var lesson = lesson
-        if lesson.at == 0 { await scanOwnGames() }
+        let mine = openGeneration
+        if lesson.at == 0 {
+            // With forks already kept, the new games are read behind the lesson, not before it.
+            if journeys.journal.ownForks.isEmpty { await scanOwnGames() } else { Task { [weak self] in await self?.scanOwnGames() } }
+        }
         let journal = journeys.journal
-        let held = ForkFinder.held(journal.ownForks, near: inProgressPlacements)
+        let held: Set<String>
+        if let placements = inProgressPlacements {
+            let forks = journal.ownForks
+            held = await Task.detached(priority: .userInitiated) { ForkFinder.held(forks, near: placements) }.value
+        } else {
+            held = Set(journal.ownForks.map(\.id))
+        }
+        guard mine == openGeneration else { return }
         let open = journal.ownForks.count - held.count
         guard lesson.at < open, let fork = journal.nextOwnFork(holding: held), let puzzle = fork.puzzle() else {
             lesson.part += 1
@@ -193,8 +209,12 @@ extension AppModel {
         await journeys.scan(games, me: username)
     }
 
-    private var inProgressPlacements: [String] {
-        list.rows.filter { $0.kind == .game && !$0.isEnded }.compactMap { $0.position?.fen.split(separator: " ").first.map(String.init) }
+    /// The boards of games in progress, or nil when the list cannot vouch for every one of them, so every fork waits.
+    private var inProgressPlacements: [String]? {
+        guard isSignedIn, !listStatus.isStale(at: clock.now()), listStatus.unreadable == 0, !listStatus.isTruncated else { return nil }
+        let games = list.rows.filter { $0.kind == .game && !$0.isEnded }
+        let placements = games.compactMap { $0.position?.fen.split(separator: " ").first.map(String.init) }
+        return placements.count == games.count ? placements : nil
     }
 
     private func lessonGoal(_ lesson: Lesson) -> Goal? {
@@ -204,6 +224,7 @@ extension AppModel {
 
     /// A concept position: the board shows the key move playing in, and the words say what it does.
     private func openConcept(_ lesson: Lesson) async {
+        if asksBeforeLeaving({ [self] in await openConcept(lesson) }) { return }
         let puzzle = lesson.concepts[lesson.at]
         _ = await openPuzzle(puzzle, lesson: lesson)
         guard var run = puzzles.run else { return }

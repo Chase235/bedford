@@ -28,6 +28,7 @@ final class RecordView: OverlayView {
     private(set) var headerLabel = ""
     private(set) var headerTitle = ""
     private var follower: ModelWatch?
+    private var stepping: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -190,23 +191,37 @@ final class RecordView: OverlayView {
 
     // MARK: Stepping
 
-    /// A click on a move steps there. A game in progress jumps in one change, so the pieces glide once; elsewhere the
-    /// model steps one move at a time, or to either end.
+    /// A click on a move steps there. A game in progress jumps in one change, so the pieces glide once, and a replay
+    /// seeks straight to it; elsewhere the model steps one move at a time, or to either end. A second click cancels the
+    /// first walk.
     func step(toPly target: Int) {
-        let from = currentPly
-        let total = plyCount
-        guard target != from else { return }
+        guard target != currentPly else { return }
         let model = self.model
         if case .game = model.surface, model.play?.tried == nil { return model.showGame(atPly: target) }
-        Task {
-            if target == 0 {
-                await model.step(.start)
-            } else if target >= total {
-                await model.step(.end)
-            } else if target > from {
-                for _ in 0..<(target - from) { await model.step(.forward) }
-            } else {
-                for _ in 0..<(from - target) { await model.step(.back) }
+        let previous = stepping
+        previous?.cancel()
+        stepping = Task { [weak self] in
+            // The cancelled walk may still be inside one step, so the new one starts from where that leaves the board.
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            let from = self.currentPly
+            let total = self.plyCount
+            guard target != from else { return }
+            switch model.surface {
+            case .review, .watch:
+                await model.seekReplay(toPly: min(target, total))
+            default:
+                if target == 0 {
+                    await model.step(.start)
+                } else if target >= total {
+                    await model.step(.end)
+                } else {
+                    let direction: StepDirection = target > from ? .forward : .back
+                    for _ in 0..<abs(target - from) {
+                        guard !Task.isCancelled else { return }
+                        await model.step(direction)
+                    }
+                }
             }
         }
     }

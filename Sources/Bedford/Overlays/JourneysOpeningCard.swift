@@ -38,8 +38,16 @@ enum OpeningWords {
 /// selection fill; Up and Down move it.
 final class LevelList: OverlayView {
     var ink = OverlayInk() { didSet { if ink != oldValue { needsDisplay = true } } }
-    var chosen: Level? { didSet { if chosen != oldValue { needsDisplay = true; setAccessibilityValue(chosen?.name) } } }
+    var chosen: Level? {
+        didSet {
+            guard chosen != oldValue else { return }
+            needsDisplay = true
+            accessibilityCache = nil
+            setAccessibilityValue(chosen?.name)
+        }
+    }
     var onChoose: ((Level) -> Void)?
+    private var accessibilityCache: [PressElement]?
     static let pad: CGFloat = 10
     static let gap: CGFloat = 2
 
@@ -90,6 +98,40 @@ final class LevelList: OverlayView {
                 level.name, role: OverlayRoles.labelDim,
                 in: CGRect(x: inner.minX, y: inner.minY + answer + 2, width: inner.width, height: OverlayFonts.lineHeight(OverlayRoles.labelDim)))
         }
+        if window?.firstResponder === self, FocusVisibility.isVisible {
+            ink.strokeFocusRing(around: bounds, radius: OverlayMetrics.rowRadius)
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.resignFirstResponder()
+    }
+
+    override func layout() {
+        super.layout()
+        accessibilityCache = nil
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        if let cached = accessibilityCache { return cached }
+        let elements = rows().map { level, rect -> PressElement in
+            let element = PressElement()
+            element.setAccessibilityRole(.radioButton)
+            element.setAccessibilityLabel(level.name)
+            element.setAccessibilityValue(level == chosen ? 1 : 0)
+            element.setAccessibilityParent(self)
+            element.setAccessibilityFrameInParentSpace(rect)
+            element.press = { [weak self] in self?.onChoose?(level) }
+            return element
+        }
+        accessibilityCache = elements
+        return elements
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -299,7 +341,11 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
         y += OverlayMetrics.controlHeight + pad
         if !measuring {
             drawn = items
-            setAccessibilityLabel([OpeningWords.levelTitle, OpeningWords.placementTitle, OpeningWords.threeTitle][[OpeningStage.level, .placement, .firstThree].firstIndex(of: stage)!])
+            switch stage {
+            case .level: setAccessibilityLabel(OpeningWords.levelTitle)
+            case .placement: setAccessibilityLabel(OpeningWords.placementTitle)
+            case .firstThree: setAccessibilityLabel(OpeningWords.threeTitle)
+            }
         }
         return y
     }

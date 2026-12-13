@@ -95,8 +95,10 @@ extension AppModel {
             return refuse(refusal, id: id, subject: subject)
         }
         openGeneration += 1
+        let mine = openGeneration
         let swap = await swapBoard()
         defer { swap.end() }
+        guard mine == openGeneration else { return .opened }
         for _ in 0..<3 {
             switch await lock.viewingPermit(for: record, at: clock.now()) {
             case .failure(let refusal):
@@ -375,7 +377,8 @@ extension AppModel {
         case .end: target = total
         }
         _ = await held.player.move(toPly: target)
-        held = replaySession ?? held
+        guard let current = replaySession, current.id == held.id else { return }
+        held = current
         held.announcement = nil
         clearEvaluation(&held)
         replaySession = held

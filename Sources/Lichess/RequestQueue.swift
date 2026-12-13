@@ -145,14 +145,14 @@ public actor RequestQueue {
     }
 
     /// A waiter still queued is dropped. One in flight is answered at once and its transport call is cancelled,
-    /// so a seek whose headers never come cannot hold the slot against a move.
+    /// so a seek whose headers never come cannot hold the slot against a move. The slot itself is freed only when
+    /// that call has ended, in `execute`, so two requests are never on the wire together.
     private func withdraw(_ id: UInt64) {
         if let index = waiters.firstIndex(where: { $0.id == id }) {
             waiters.remove(at: index).continuation.resume(throwing: CancellationError())
         } else if let current = running, current.id == id {
             runningTask?.cancel()
             resolve(current, .failure(CancellationError()))
-            release(id)
         }
     }
 

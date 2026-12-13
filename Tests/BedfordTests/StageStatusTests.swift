@@ -193,6 +193,21 @@ struct StageStatusTests {
         #expect(line.announcements == ["Check"])
     }
 
+    @Test("A button outlives a change to another action, so a hold or the focus on it is kept")
+    func buttonsKeptByID() throws {
+        let line = StatusLineView(frame: CGRect(x: 0, y: 0, width: 400, height: 24))
+        let resign = StatusLineView.Action(id: "resign", title: "Resign", hold: 1)
+        line.apply(.init(text: "Your move", actions: [resign]))
+        let held = try #require(line.buttons.first)
+        line.apply(.init(text: "Your move", actions: [StatusLineView.Action(id: "draw", title: "Accept draw"), resign]))
+        #expect(line.buttons.count == 2 && line.buttons[1] === held && held.superview === line)
+        let offered = line.buttons[0]
+        line.apply(.init(text: "Your move", actions: [StatusLineView.Action(id: "draw", title: "Decline", isEnabled: false), resign]))
+        #expect(line.buttons[0] === offered && offered.title == "Decline" && !offered.isEnabled)
+        line.apply(.init(text: "Your move", actions: [resign]))
+        #expect(line.buttons.count == 1 && line.buttons[0] === held && offered.superview == nil)
+    }
+
     @Test("A strip reads as a player: name, rating, clock, whose move")
     func stripReads() async throws {
         let rig = await StageRig(open: "dm1lowtm")

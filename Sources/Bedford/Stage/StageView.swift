@@ -73,6 +73,18 @@ public final class StageView: NSView {
     public internal(set) var overlayIsOpen = false
     public internal(set) var clockTimerArms = 0
     var hasClockTimer: Bool { cancelClockTimer != nil }
+    /// False while the window is hidden or in the Dock, so the clocks stop ticking unseen. Showing again catches them up.
+    public var windowShows = true {
+        didSet {
+            guard windowShows != oldValue else { return }
+            if windowShows {
+                refreshClocks()
+            } else {
+                cancelClockTimer?()
+                cancelClockTimer = nil
+            }
+        }
+    }
     public internal(set) var lastSyncPlayedMove = false
     var observing = false
     var hasSynced = false

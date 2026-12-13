@@ -60,13 +60,14 @@ extension OverviewPanel {
 
     /// Places one view over each tile and the band behind the hovered one. Cuts, never animates.
     func syncHover() {
+        hoverHost.frame = bounds
         let items = content.items
         var live = Set<String>()
         for (index, item) in items.enumerated() {
             live.insert(item.id)
             let view = hoverViews[item.id] ?? {
                 let made = TileHoverView(tileID: item.id, panel: self)
-                addSubview(made)
+                hoverHost.addSubview(made)
                 hoverViews[item.id] = made
                 return made
             }()
@@ -83,7 +84,7 @@ extension OverviewPanel {
                 live.insert(id)
                 let view = hoverViews[id] ?? {
                     let made = TileHoverView(tileID: id, panel: self)
-                    addSubview(made)
+                    hoverHost.addSubview(made)
                     hoverViews[id] = made
                     return made
                 }()

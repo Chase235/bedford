@@ -185,13 +185,26 @@ struct ArchiveClientTests {
         #expect(peak == 1)
     }
 
-    @Test("A line that cannot be read fails the whole page")
+    @Test("A line that cannot be read is left out and counted, and the rest of the page is kept")
     func badLine() async throws {
         let transport = FakeTransport()
         let client = try await signedIn(transport)
         let body = ndjson("archive-page") + "\n{\"id\":\"torn"
         await transport.reply { _ in .text(body) }
-        await #expect(throws: LichessError.self) { try await client.archivePage(.fill(until: nil)) }
+        let page = try await client.archivePageWithLines(.fill(until: nil))
+        #expect(page.games.map(\.id) == ["arch0001", "arch0002", "arch0003"])
+        #expect(page.lines == 4)
+        #expect(await client.unreadableLines == 1)
+    }
+
+    @Test("A full page short only by unreadable lines is not taken as the last")
+    func shortByUnreadable() {
+        var plan = ArchivePlan(holdings: ArchiveHoldings())
+        let games = page(ArchivePlan.pageSize - 1, from: 400_000)
+        plan.took(.fill(until: nil), page: games, fresh: games.count, lines: ArchivePlan.pageSize)
+        #expect(!plan.holdings.isFilled)
+        plan.took(.fill(until: nil), page: games, fresh: games.count)
+        #expect(plan.holdings.isFilled)
     }
 }
 

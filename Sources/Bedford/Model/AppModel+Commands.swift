@@ -12,7 +12,9 @@ extension AppModel {
         }
     }
 
-    public func command(_ id: CommandID) -> AppCommand? { commands.first { $0.id == id } }
+    public func command(_ id: CommandID) -> AppCommand? {
+        AppCommand(id: id, title: shelfTitle(id), shortcut: id.shortcut, isAvailable: isAvailable(id))
+    }
 
     func isAvailable(_ id: CommandID) -> Bool {
         if let answer = puzzleAvailability(id) { return answer }

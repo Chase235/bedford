@@ -141,18 +141,36 @@ public final class StatusLineView: NSView {
         return ceil(Faces.width(content.text, role)) + buttonsWidth
     }
 
+    /// Buttons are kept by action id, so a held Resign or a focused button survives a change elsewhere on the line.
     private func rebuildButtons() {
-        for old in buttons { old.removeFromSuperview() }
+        var kept: [String: StageButton] = [:]
+        for button in buttons {
+            let id = button.accessibilityIdentifier()
+            let action = content.actions.first { $0.id == id }
+            if let action, kept[id] == nil, (button.hold?.duration) == action.hold {
+                kept[id] = button
+            } else {
+                button.removeFromSuperview()
+            }
+        }
         buttons = content.actions.map { action in
-            let gesture = action.hold.flatMap { makeGesture?($0) }
-            let button = StageButton(title: action.title, hold: action.hold, gesture: gesture)
+            let button = kept.removeValue(forKey: action.id) ?? makeButton(action)
+            button.title = action.title
             button.isEnabled = action.isEnabled
             button.isPrimary = action.isPrimary
-            button.setAccessibilityIdentifier(action.id)
-            button.onPress = { [weak self] in self?.onAction?(action.id) }
-            addSubview(button)
             return button
         }
+        for leftover in kept.values { leftover.removeFromSuperview() }
+    }
+
+    private func makeButton(_ action: Action) -> StageButton {
+        let gesture = action.hold.flatMap { makeGesture?($0) }
+        let button = StageButton(title: action.title, hold: action.hold, gesture: gesture)
+        button.setAccessibilityIdentifier(action.id)
+        let id = action.id
+        button.onPress = { [weak self] in self?.onAction?(id) }
+        addSubview(button)
+        return button
     }
 
     private func redraw() {

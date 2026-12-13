@@ -71,8 +71,9 @@ public struct ArchivePlan: Sendable, Hashable {
         return holdings.newestCreatedAt.map { .newer(since: $0) } ?? .fill(until: nil)
     }
 
-    /// `until` and `since` both reach into what is held, so a page with nothing `fresh` ends its pass.
-    public mutating func took(_ step: ArchiveStep, page: [FinishedGame], fresh: Int) {
+    /// `until` and `since` both reach into what is held, so a page with nothing `fresh` ends its pass. `lines` is how
+    /// many games Lichess sent, the unreadable ones included, so a page short only by those is not taken as the last.
+    public mutating func took(_ step: ArchiveStep, page: [FinishedGame], fresh: Int, lines: Int? = nil) {
         let finished = page.filter(\.isFinished)
         if let low = finished.map(\.createdAt).min() {
             holdings.oldestCreatedAt = min(holdings.oldestCreatedAt ?? low, low)
@@ -80,7 +81,7 @@ public struct ArchivePlan: Sendable, Hashable {
         if let high = finished.map(\.createdAt).max() {
             holdings.newestCreatedAt = max(holdings.newestCreatedAt ?? high, high)
         }
-        let isLastPage = page.count < Self.pageSize || fresh == 0
+        let isLastPage = (lines ?? page.count) < Self.pageSize || fresh == 0
         switch step {
         case .fill:
             if holdings.isFilled { isCurrent = isLastPage }
@@ -98,13 +99,11 @@ extension FinishedGame {
     /// The export counts a game finished from mate upward. An aborted game is not kept.
     public var isFinished: Bool { !["created", "started", "aborted"].contains(status) }
 
-    /// Reads ndjson, skipping blank lines. A line that cannot be read fails the page, so a page is never half kept.
-    public static func page(ndjson body: Data) throws -> [FinishedGame] {
+    /// Reads ndjson, skipping blank lines. One game Bedford cannot read is left out and counted, so it never stops a sync.
+    public static func page(ndjson body: Data) -> (games: [FinishedGame], unreadable: Int) {
         let decoder = JSONDecoder()
-        return try body.split(separator: 0x0A).filter { !$0.allSatisfy { $0 == 0x20 || $0 == 0x0D } }.map {
-            do { return try decoder.decode(FinishedGame.self, from: Data($0)) } catch {
-                throw LichessError.decoding("A finished game could not be read.")
-            }
-        }
+        let lines = body.split(separator: 0x0A).filter { !$0.allSatisfy { $0 == 0x20 || $0 == 0x0D } }
+        let games = lines.compactMap { try? decoder.decode(FinishedGame.self, from: Data($0)) }
+        return (games, lines.count - games.count)
     }
 }

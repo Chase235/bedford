@@ -111,7 +111,7 @@ public final class JourneyDesk {
     var opening: OpeningStage = .level
     var draft = OpeningDraft()
     /// The player's Lichess puzzle rating and how many puzzles earned it, read at sign-in.
-    @ObservationIgnored var lichessPuzzles: PerfStat?
+    var lichessPuzzles: PerfStat?
 
     @ObservationIgnored var defaults: UserDefaults?
     @ObservationIgnored var set: PuzzleSet?
@@ -124,9 +124,12 @@ public final class JourneyDesk {
 
     func load(_ defaults: UserDefaults?) {
         self.defaults = defaults
-        guard let data = defaults?.data(forKey: Self.journalKey),
-            let stored = try? JSONDecoder().decode(Journal.self, from: data)
-        else { return }
+        guard let data = defaults?.data(forKey: Self.journalKey) else { return }
+        guard let stored = try? JSONDecoder().decode(Journal.self, from: data) else {
+            // A journal this build cannot read, perhaps from a newer one, is set aside rather than written over.
+            defaults?.set(data, forKey: Self.journalKey + ".unread")
+            return
+        }
         journal = stored
     }
 
@@ -168,11 +171,11 @@ public final class JourneyDesk {
 
     /// Reads finished games not read before for forks the player walked past, thirty at most each time.
     func scan(_ games: [FinishedGame], me: String) async {
-        let fresh = Array(games.filter { !journal.scannedGames.contains($0.id) }.prefix(30))
+        let fresh = Array(games.filter { journal.ownAccount != me.lowercased() || !journal.scannedGames.contains($0.id) }.prefix(30))
         guard !fresh.isEmpty else { return }
         let readable = fresh.compactMap { ForkFinder.Game($0, me: me) }
         let found = await Task.detached(priority: .utility) { ForkFinder.scan(readable) }.value
-        update { $0.addScanned(games: fresh.map(\.id), found: found) }
+        update { $0.addScanned(games: fresh.map(\.id), found: found, account: me) }
     }
 }
 

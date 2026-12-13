@@ -10,7 +10,8 @@ private final class MoveElement: NSAccessibilityElement {
 }
 
 /// The move list: figures in mono, two columns to a move after the number, the current move on a raised band, and a click
-/// on a move steps to it. Rows track the pointer by enter and exit.
+/// on a move steps to it. One area over the visible rect tracks the pointer and hit-tests the moves, so a move added
+/// after the last layout still takes hover.
 final class MoveListContent: OverlayView {
     var ink = OverlayInk() { didSet { if ink != oldValue { needsDisplay = true } } }
     var geometry = MoveListLayout(rows: [], width: 0, currentPly: 0) {
@@ -28,28 +29,30 @@ final class MoveListContent: OverlayView {
     private var hovered: Int?
     private var accessibilityCache: [NSAccessibilityElement]?
 
+    private var tracking: NSTrackingArea?
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        for cell in geometry.cells {
-            addTrackingArea(
-                NSTrackingArea(
-                    rect: cell.rect, options: [.mouseEnteredAndExited, .activeInKeyWindow],
-                    owner: self, userInfo: ["ply": cell.ply]))
-        }
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self,
+            userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        guard let ply = event.trackingArea?.userInfo?["ply"] as? Int, ply != hovered else { return }
-        setHovered(ply)
-    }
+    override func mouseEntered(with event: NSEvent) { track(event) }
 
-    override func mouseExited(with event: NSEvent) {
-        guard let ply = event.trackingArea?.userInfo?["ply"] as? Int, ply == hovered else { return }
-        setHovered(nil)
+    override func mouseMoved(with event: NSEvent) { track(event) }
+
+    override func mouseExited(with event: NSEvent) { setHovered(nil) }
+
+    private func track(_ event: NSEvent) {
+        setHovered(geometry.ply(at: convert(event.locationInWindow, from: nil)))
     }
 
     private func setHovered(_ ply: Int?) {
+        guard ply != hovered else { return }
         for old in [hovered, ply] {
             if let old, let cell = geometry.cells.first(where: { $0.ply == old }) { setNeedsDisplay(cell.rect) }
         }

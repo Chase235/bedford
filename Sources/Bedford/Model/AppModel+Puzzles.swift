@@ -38,8 +38,10 @@ extension AppModel {
     func openPuzzle(_ puzzle: Puzzle, lesson: Lesson? = nil, oracle: (any PuzzleOracle)? = nil) async -> ReplayOutcome {
         if asksBeforeLeaving({ [self] in _ = await openPuzzle(puzzle, lesson: lesson, oracle: oracle) }) { return .refused(AskWords.leave) }
         openGeneration += 1
+        let mine = openGeneration
         let swap = await swapBoard()
         defer { swap.end() }
+        guard mine == openGeneration else { return .opened }
         let desk = puzzles
         desk.run = PuzzleRun(puzzle: puzzle, oracle: oracle)
         desk.lesson = lesson
@@ -74,6 +76,10 @@ extension AppModel {
         let step = run.play(move)
         desk.run = run
         desk.arrival = nil
+        if step != .ignored, var lesson = desk.lesson, lesson.hint != nil {
+            lesson.hint = nil
+            desk.lesson = lesson
+        }
         switch step {
         case .right(let reply):
             desk.note = PuzzleWords.right
@@ -144,7 +150,12 @@ extension AppModel {
     /// What a command may do while a puzzle is open, or nil for a command puzzles leave alone.
     func puzzleAvailability(_ id: CommandID) -> Bool? {
         switch id {
-        case .nextPuzzle: return true
+        case .nextPuzzle:
+            guard let lesson = puzzles.lesson else { return true }
+            if lesson.finished { return false }
+            if lesson.isConcept || puzzles.run?.phase != .solving { return true }
+            if case .placement = lesson.kind { return puzzles.wrongMove != nil }
+            return false
         case .puzzleAnswer: return puzzles.state?.actions.contains(.answer) == true
         default: break
         }

@@ -387,7 +387,7 @@ extension StageView {
     func armClockTimer() {
         cancelClockTimer?()
         cancelClockTimer = nil
-        guard !topStrip.isHidden || !bottomStrip.isHidden else { return }
+        guard windowShows, !topStrip.isHidden || !bottomStrip.isHidden else { return }
         let waits = [topStrip.nextChange(), bottomStrip.nextChange()].compactMap { $0 }
         guard let wait = waits.min() else { return }
         clockTimerArms += 1

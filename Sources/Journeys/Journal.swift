@@ -48,11 +48,15 @@ public struct Journal: Sendable, Hashable, Codable {
     /// Forks found in the player's finished games, oldest first, and the games already read for them.
     public private(set) var ownForks: [MissedFork] = []
     public private(set) var scannedGames: Set<String> = []
+    /// The Lichess account the forks came from. Another account starts the list again.
+    public private(set) var ownAccount: String?
+    /// How many goals and own forks each step has served, so a step that has shown every start keeps turning.
+    public private(set) var plays: [String: Int] = [:]
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case active, steps, seen, tracker, queue, cap, controls, reviewDay, reviewsDone, level, placed, ownForks, scannedGames
+        case active, steps, seen, tracker, queue, cap, controls, reviewDay, reviewsDone, level, placed, ownForks, scannedGames, ownAccount, plays
     }
 
     /// Reads a journal saved by any earlier build: a field it did not have yet takes its starting value.
@@ -71,10 +75,17 @@ public struct Journal: Sendable, Hashable, Codable {
         placed = try c.decodeIfPresent([String: Int].self, forKey: .placed) ?? [:]
         ownForks = try c.decodeIfPresent([MissedFork].self, forKey: .ownForks) ?? []
         scannedGames = try c.decodeIfPresent(Set<String>.self, forKey: .scannedGames) ?? []
+        ownAccount = try c.decodeIfPresent(String.self, forKey: .ownAccount)
+        plays = try c.decodeIfPresent([String: Int].self, forKey: .plays) ?? [:]
     }
 
     /// Keeps what a scan of finished games found. A game is read once.
-    public mutating func addScanned(games: [String], found: [MissedFork]) {
+    public mutating func addScanned(games: [String], found: [MissedFork], account: String? = nil) {
+        if let account = account?.lowercased(), account != ownAccount {
+            ownForks = []
+            scannedGames = []
+            ownAccount = account
+        }
         scannedGames.formUnion(games)
         for fork in found where !ownForks.contains(where: { $0.id == fork.id }) { ownForks.append(fork) }
     }
@@ -83,12 +94,13 @@ public struct Journal: Sendable, Hashable, Codable {
     public func nextOwnFork(holding held: Set<String> = []) -> MissedFork? {
         let open = ownForks.filter { !held.contains($0.id) }
         guard !open.isEmpty else { return nil }
-        return open.first { !seen.contains($0.id) } ?? open[seen.count % open.count]
+        return open.first { !seen.contains($0.id) } ?? open[(plays["own"] ?? 0) % open.count]
     }
 
     /// One fork from the player's games played. It counts toward its step as a drill puzzle does.
     public mutating func recordOwn(_ id: String, step: Step, in journey: Journey, firstTry: Bool, now: Date, calendar: Calendar = .current) {
         seen.insert(id)
+        plays["own", default: 0] += 1
         let key = Self.key(journey.id, step.id)
         var record = steps[key] ?? StepProgress()
         record.record(firstTry: firstTry, now: now, calendar: calendar)
@@ -189,7 +201,7 @@ public struct Journal: Sendable, Hashable, Codable {
     public func nextGoal(for step: Step, in journey: Journey) -> Int? {
         guard let goal = step.goal, !goal.starts.isEmpty else { return nil }
         let ids = goal.starts.indices.map { Self.goalID(step, $0) }
-        return ids.firstIndex { !seen.contains($0) } ?? progress(step, in: journey).recent.count % ids.count
+        return ids.firstIndex { !seen.contains($0) } ?? (plays[Self.key(journey.id, step.id)] ?? 0) % ids.count
     }
 
     public static func goalID(_ step: Step, _ index: Int) -> String { "goal-\(step.id)-\(index)" }
@@ -198,6 +210,7 @@ public struct Journal: Sendable, Hashable, Codable {
     public mutating func recordGoal(_ index: Int, step: Step, in journey: Journey, firstTry: Bool, now: Date, calendar: Calendar = .current) {
         seen.insert(Self.goalID(step, index))
         let key = Self.key(journey.id, step.id)
+        plays[key, default: 0] += 1
         var record = steps[key] ?? StepProgress()
         record.record(firstTry: firstTry, now: now, calendar: calendar)
         steps[key] = record

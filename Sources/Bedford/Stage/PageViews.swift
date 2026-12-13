@@ -235,9 +235,12 @@ final class GameColumnView: NSView {
         return true
     }
 
-    private func show(_ next: Page, focus: Bool) {
+    /// A note typed and not yet kept is kept as its page closes, unless the game has changed under it: the model would
+    /// file it under the new game.
+    private func show(_ next: Page, focus: Bool, keepsNote: Bool = true) {
         page = next
         if let index = pages.firstIndex(of: next) { chips.selected = index }
+        if keepsNote { (inline as? WordsCard)?.keepChangedNote() }
         (inline as? NSView)?.removeFromSuperview()
         inline = nil
         record?.isHidden = next != .moves
@@ -271,8 +274,9 @@ final class GameColumnView: NSView {
             chips.chips = offered.map { ChipBar.Chip(title: $0.title) }
         }
         if key != shownKey || !pages.contains(page) {
+            let sameGame = key == shownKey
             shownKey = key
-            if page != .moves || inline != nil { show(.moves, focus: false) }
+            if page != .moves || inline != nil { show(.moves, focus: false, keepsNote: sameGame) }
             chips.selected = 0
         }
         chips.isHidden = puzzle

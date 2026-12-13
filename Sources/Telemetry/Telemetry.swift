@@ -133,7 +133,8 @@ extension Telemetry {
         case rageClick(view: String)
         /// A move the board or Lichess turned down.
         case moveRefused(surface: String)
-        /// Words the app put in front of the player because something went wrong or changed.
+        /// Words the app put in front of the player because something went wrong or changed. Only a key from a closed
+        /// set leaves the device: notices can carry other players' names and Lichess's own error text.
         case noticeShown(text: String)
 
         var name: String {
@@ -174,9 +175,33 @@ extension Telemetry {
             case .settingChanged(let name, let value): ["name": name, "value": value]
             case .rageClick(let view): ["view": view]
             case .moveRefused(let surface): ["surface": surface]
-            case .noticeShown(let text): ["text": text]
+            case .noticeShown(let text): ["key": Telemetry.noticeKey(text)]
             }
         }
+    }
+}
+
+extension Telemetry {
+    /// First match wins. Anything unmatched, Lichess's own refusals included, is `other`.
+    private static let noticeKeys: [(key: String, phrases: [String])] = [
+        ("challenge_declined", ["declined your challenge"]),
+        ("opponent_left", ["left the game", "a win can be claimed"]),
+        ("keychain", ["keychain"]),
+        ("signed_out", ["sign-in has ended", "signed out", "sign in again"]),
+        ("rate_limited", ["asked bedford to wait"]),
+        ("connection_lost", ["connection to lichess dropped", "connection to this game was lost"]),
+        ("unreachable", ["could not reach lichess"]),
+        ("lock_closed", ["is closed"]),
+        ("evaluation", ["evaluat"]),
+        ("unplayable_game", ["cannot play this game", "standard chess only"]),
+        ("unreadable", ["could not read", "cannot read", "could not be read"]),
+        ("notifications_off", ["notifications are off"]),
+        ("lichess_refused", ["lichess refused that"]),
+    ]
+
+    static func noticeKey(_ text: String) -> String {
+        let text = text.lowercased()
+        return noticeKeys.first { $0.phrases.contains(where: text.contains) }?.key ?? "other"
     }
 }
 

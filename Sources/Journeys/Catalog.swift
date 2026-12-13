@@ -224,7 +224,7 @@ public enum Catalog {
 
     public static let rookEndings = Journey(id: "rook-endings", name: "Rook endings", line: "Squeeze the win from an extra pawn, or hold the draw a pawn short.", steps: [
         Step("cut-off", "Cut the king off", "Park your rook on a file the king can't cross, and keep it away from your pawn.", [.concept, .goal], themes: [], goal: Goal(.queen, GoalStarts.cutOff)),
-        Step("lucena", "Lucena: build a bridge", "Your king steps out from in front of the pawn, and your rook builds a bridge the checks can't cross.", [.concept, .goal], themes: [], goal: Goal(.queen, GoalStarts.lucena)),
+        Step("lucena", "Lucena: build a bridge", "Your king steps out from in front of the pawn, and your rook builds a bridge the checks can't cross.", [.concept, .goal], themes: []),
         Step("philidor", "Philidor: the third-row defense", "Keep your rook on your third row. The moment their pawn steps onto it, swing behind and check.", [.concept, .goal], themes: [], goal: Goal(.hold(10), GoalStarts.philidor)),
         Step("behind", "Rooks behind passed pawns", "Put your rook behind a passed pawn, whoever's pawn it is.", [.concept, .drill], themes: ["rookEndgame"], filter: .rookBehindPassedPawn),
         Step("mix", "Final mix", finalMix, [.mix], themes: ["rookEndgame"]),

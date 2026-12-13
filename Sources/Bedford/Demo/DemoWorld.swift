@@ -33,6 +33,7 @@ actor DemoWorld {
     private var challengePending = true
     private var gameStreams: [String: [UUID: AsyncThrowingStream<String, Error>.Continuation]] = [:]
     private var eventStream: AsyncThrowingStream<String, Error>.Continuation?
+    private var eventStreamKey: UUID?
     private var queuedEvents: [String] = []
     private var created = 0
     private let keepAlives: KeepAliveHub
@@ -125,21 +126,27 @@ actor DemoWorld {
 
     func openEvents() -> AsyncThrowingStream<String, Error> {
         let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
+        let key = UUID()
         eventStream = continuation
+        eventStreamKey = key
         if challengePending { continuation.yield(challengeEvent()) }
         for event in queuedEvents { continuation.yield(event) }
         queuedEvents = []
-        let key = UUID()
         let hub = keepAlives
         hub.add(continuation, key: key)
         continuation.onTermination = { [weak self] _ in
             hub.drop(key)
-            Task { await self?.eventsClosed() }
+            Task { await self?.eventsClosed(key) }
         }
         return stream
     }
 
-    private func eventsClosed() { eventStream = nil }
+    /// A stream opened since this one closed is left alone.
+    private func eventsClosed(_ key: UUID) {
+        guard eventStreamKey == key else { return }
+        eventStream = nil
+        eventStreamKey = nil
+    }
 
     private func emit(_ event: [String: Any]) {
         let line = String(decoding: encode(event), as: UTF8.self)

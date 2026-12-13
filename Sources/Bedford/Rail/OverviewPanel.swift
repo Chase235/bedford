@@ -235,6 +235,8 @@ public final class OverviewPanel: NSView {
     private var challengeRows: [ChallengeRowLayer] = []
     private var answerHits: [(id: String, accept: Bool, frame: CGRect)] = []
     var hoverViews: [String: TileHoverView] = [:]
+    /// Clips the hover views to the panel, so a tile scrolled out of sight takes no hover.
+    let hoverHost = RailListHost(frame: .zero)
     var hoveredTile: String?
     let hoverBand = QuietLayer()
     var willOpenTile: ((String) -> Void)?
@@ -254,8 +256,9 @@ public final class OverviewPanel: NSView {
         body.addSublayer(hoverBand)
         hoverBand.isHidden = true
         layer?.addSublayer(thumb)
+        addSubview(hoverHost)
         setAccessibilityRole(.grid)
-        setAccessibilityLabel("Games")
+        setAccessibilityLabel(model.railView.pageName)
         track()
     }
 
@@ -577,7 +580,7 @@ public final class OverviewPanel: NSView {
             setAccessibilityLabel(message.title)
             setAccessibilityValue([message.note, message.hint].compactMap { $0 }.joined(separator: " "))
         } else {
-            setAccessibilityLabel("Games")
+            setAccessibilityLabel(model.railView.pageName)
             setAccessibilityValue(nil)
         }
     }

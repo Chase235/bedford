@@ -54,6 +54,8 @@ final class OverlayField: OverlayView, NSTextFieldDelegate {
     var onChange: ((String) -> Void)?
     var onReturn: (() -> Void)?
     var onEscape: (() -> Void)?
+    /// Tab inside the field editor is a character insert, so the card that owns the stops is asked to move focus.
+    var onTab: ((Int) -> Void)?
     private(set) var isEditing = false
 
     init(label: String, hint: String, ink: OverlayInk = OverlayInk()) {
@@ -108,6 +110,9 @@ final class OverlayField: OverlayView, NSTextFieldDelegate {
             onReturn?()
         case #selector(NSResponder.cancelOperation(_:)):
             onEscape?()
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            guard let onTab else { return false }
+            onTab(selector == #selector(NSResponder.insertTab(_:)) ? 1 : -1)
         default:
             return false
         }

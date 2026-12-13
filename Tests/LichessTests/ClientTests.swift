@@ -309,8 +309,9 @@ struct ClientTests {
     @Test("A line that is not JSON is passed over and counted, and the stream goes on to its own end")
     func badLine() async throws {
         let transport = FakeTransport()
+        let full = String(decoding: Fixture.data("game-gameFull"), as: UTF8.self).replacingOccurrences(of: "\n", with: "")
         let state = String(decoding: Fixture.data("game-gameState"), as: UTF8.self).replacingOccurrences(of: "\n", with: "")
-        await transport.reply { _ in Reply(status: 200, lines: ["not json", state]) }
+        await transport.reply { _ in Reply(status: 200, lines: [full, "not json", state]) }
         let (client, _) = makeClient(transport)
         let stream = await client.gameEvents(id: "abcdefgh")
         let reader = Task { () -> Int in
@@ -321,7 +322,25 @@ struct ClientTests {
         #expect(await eventually { await transport.openedStreams == 1 })
         await settle()
         await transport.handle(0).finish()
-        #expect(try await reader.value == 1)
+        #expect(try await reader.value == 2)
+        #expect(await client.unreadableLines == 1)
+    }
+
+    @Test("A game stream whose first line cannot be read ends with the decoding error, not a wait")
+    func unreadableFirstLine() async throws {
+        let transport = FakeTransport()
+        let state = String(decoding: Fixture.data("game-gameState"), as: UTF8.self).replacingOccurrences(of: "\n", with: "")
+        await transport.reply { _ in Reply(status: 200, lines: ["<html>502</html>", state]) }
+        let (client, _) = makeClient(transport)
+        let stream = await client.gameEventsReopening(id: "abcdefgh")
+        let reader = Task { () -> Error? in
+            do { for try await _ in stream {}; return nil } catch { return error }
+        }
+        guard case .decoding? = await reader.value as? LichessError else {
+            Issue.record("expected the decoding error")
+            return
+        }
+        #expect(await transport.openedStreams == 1)
         #expect(await client.unreadableLines == 1)
     }
 }

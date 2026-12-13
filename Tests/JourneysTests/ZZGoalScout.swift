@@ -86,25 +86,39 @@ import Testing
         var run = PuzzleRun(puzzle: puzzle, oracle: oracle)
         var moves = 0
         while run.phase == .solving, moves < 30, let position = run.positions.last, let move = oracle.best(in: position) {
+            // A piece taken in the first two moves means the start left it hanging; that is no lesson.
+            if moves < 2, let taken = position.capturedSquare(for: move).flatMap({ position.pieces[$0] }), taken.kind != .pawn {
+                return nil
+            }
             guard run.play(move) != .wrong else { return nil }
             moves += 1
         }
         return run.phase == .solved ? moves : nil
     }
 
+    static func shortest(_ task: Goal.Task) -> Int {
+        switch task {
+        case .mate, .catchThePawn: 3
+        case .queen: 4
+        case .hold: 1
+        }
+    }
+
     func find(_ name: String, _ task: Goal.Task, count: Int = 5, seed: UInt64, solverWhite: Bool = true, make: (inout Rng) -> Placed?, accept: (Position, Placed) -> Bool) -> String {
         var rng = Rng(state: seed)
         var found: [(String, String)] = []
         var tries = 0
-        while found.count < count, tries < 400_000 {
+        let started = Date()
+        while found.count < count, tries < 400_000, Date().timeIntervalSince(started) < 240 {
             tries += 1
             guard let placed = make(&rng), let p1 = Self.legal(placed, white: solverWhite), accept(p1, placed),
                 let start = Self.retract(placed, solverWhite: solverWhite, rng: &rng),
-                !found.contains(where: { $0.0 == start.0 }), Self.length(task, start) != nil
+                !found.contains(where: { $0.0 == start.0 }), let moves = Self.length(task, start), moves >= Self.shortest(task)
             else { continue }
             found.append(start)
         }
-        print("\(name): \(found.count) after \(tries)")
+        print("\(name): \(found.count) after \(tries) in \(Int(Date().timeIntervalSince(started))) s")
+        fflush(stdout)
         return "    static let \(name): [(fen: String, opening: String)] = [\n"
             + found.map { "        (\"\($0.0)\", \"\($0.1)\")," }.joined(separator: "\n") + "\n    ]\n"
     }
@@ -159,17 +173,6 @@ import Testing
                 let rook = Square(file: pawn.file + side, rank: Int.random(in: 0...2, using: &r))
             else { return nil }
             return [(k, "K"), (pawn, "P"), (rook, "R"), (kk, "k"), (Self.sq(&r, ranks: 0...2), "r")]
-        } accept: { p, _ in
-            Tablebase.outcome(p) == .win && Self.winningMoves(p, keep: .win) <= 3
-        }
-        out += find("lucena", .queen, seed: 8) { r in
-            let file = Int.random(in: 1...6, using: &r)
-            let pawn = Square(file: file, rank: 6)!, k = Square(file: file, rank: 7)!
-            let side = Bool.random(using: &r) ? 1 : -1
-            guard let kk = Square(file: file + side * 2, rank: Int.random(in: 5...7, using: &r)),
-                let rook = Square(file: file + side, rank: Int.random(in: 0...3, using: &r))
-            else { return nil }
-            return [(k, "K"), (pawn, "P"), (rook, "R"), (kk, "k"), (Self.sq(&r, files: file == 1 ? 6...7 : 0...1, ranks: 0...4), "r")]
         } accept: { p, _ in
             Tablebase.outcome(p) == .win && Self.winningMoves(p, keep: .win) <= 3
         }

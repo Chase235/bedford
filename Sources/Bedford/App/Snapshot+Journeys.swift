@@ -73,7 +73,7 @@ extension Snapshot {
             let own = Catalog.forks.steps.firstIndex { $0.ownGames } ?? 0
             await model.openStep(journey: "forks", index: own)
         case "journeys-goal":
-            await model.openStep(journey: "rook-endings", index: 1)
+            await model.openStep(journey: "rook-endings", index: 0)
         default:
             return false
         }

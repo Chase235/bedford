@@ -100,9 +100,11 @@ final class NewGameCard: OverlayCardView, OverlayCard {
         playerField.onChange = { [weak self] text in self?.edit { $0.username = text } }
         playerField.onReturn = { [weak self] in self?.begin() }
         playerField.onEscape = { [weak self] in self?.onClose?() }
+        playerField.onTab = { [weak self] delta in self?.moveFocus(by: delta) }
         positionField.onChange = { [weak self] text in self?.edit { $0.startFEN = text } }
         positionField.onReturn = { [weak self] in self?.begin() }
         positionField.onEscape = { [weak self] in self?.onClose?() }
+        positionField.onTab = { [weak self] delta in self?.moveFocus(by: delta) }
         cancel.onPress = { [weak self] in self?.onClose?() }
         start.onPress = { [weak self] in self?.begin() }
     }

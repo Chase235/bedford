@@ -182,7 +182,7 @@ struct SignOutTests {
         _ = try await client.account()
         try await client.signOut()
         #expect(try await store.load() == nil)
-        #expect(await transport.paths.last == "DELETE /api/token")
+        #expect(await eventually { await transport.paths.last == "DELETE /api/token" })
 
         try await store.save("lip_two")
         await #expect(throws: LichessError.notSignedIn) { try await client.finishedGames(max: 5) }
@@ -203,6 +203,40 @@ struct SignOutTests {
         try await client.signOut()
         #expect(try await store.load() == nil)
         await #expect(throws: LichessError.notSignedIn) { try await client.playing() }
+    }
+
+    @Test("Sign-out during a hold deletes the token at once and revokes it when the hold ends")
+    func signOutDuringHold() async throws {
+        let transport = FakeTransport()
+        let clock = TestClock()
+        let store = MemoryTokenStore(token: "lip_one")
+        let (client, _) = makeClient(transport, clock: clock, store: store)
+        await transport.reply { _ in .text("{}", status: 429) }
+        await #expect(throws: LichessError.rateLimited(retryAfter: .seconds(60))) { try await client.playing() }
+        await transport.reply { _ in Reply(status: 204) }
+        try await client.signOut()
+        #expect(try await store.load() == nil)
+        #expect(await eventually { clock.sleeperCount == 1 })
+        await settle()
+        #expect(await transport.requests.count == 1)
+        clock.advance(by: .seconds(60))
+        #expect(await eventually { await transport.paths.last == "DELETE /api/token" })
+        #expect(await transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer lip_one")
+    }
+
+    @Test("A 401 ends an open game stream as signed out, not as a lost connection")
+    func unauthorizedEndsStreams() async throws {
+        let transport = FakeTransport()
+        await transport.reply { _ in Reply(status: 200) }
+        let (client, _) = makeClient(transport)
+        let stream = await client.gameEventsReopening(id: "abcdefgh")
+        let reader = Task { () -> Error? in
+            do { for try await _ in stream {}; return nil } catch { return error }
+        }
+        #expect(await eventually { await transport.openedStreams == 1 })
+        await transport.reply { _ in .text("{}", status: 401) }
+        await #expect(throws: LichessError.unauthorized) { try await client.playing() }
+        #expect(await reader.value as? LichessError == .unauthorized)
     }
 
     @Test("A 401 returns the client to signed out: the name is forgotten")
@@ -304,6 +338,25 @@ struct CancellationTests {
         _ = try await next.value
         #expect(await transport.started == ["/hang", "/next"])
         #expect(await transport.cancelled == ["/hang"])
+    }
+
+    @Test("A request withdrawn in flight keeps the slot until its transport call has ended")
+    func withdrawnKeepsSlot() async throws {
+        let transport = FakeTransport()
+        await transport.gate()
+        let queue = RequestQueue(transport: transport, clock: TestClock())
+        let first = Task { try await queue.send(get("/a")) }
+        #expect(await eventually { await transport.waitingAtGate == 1 })
+        let second = Task { try await queue.send(get("/b")) }
+        await settle()
+        first.cancel()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        await settle()
+        #expect(await transport.paths == ["GET /a"])
+        await transport.releaseAll()
+        _ = try await second.value
+        #expect(await transport.paths == ["GET /a", "GET /b"])
+        #expect(await transport.maxInFlight == 1)
     }
 
     @Test("A move behind a seek whose headers never came goes out when the seek is cancelled")
@@ -436,7 +489,7 @@ struct EventSlotTests {
         #expect(await reader.value == nil)
     }
 
-    @Test("The client reopens a dead game stream and leaves a finished one finished")
+    @Test("The client reopens a dead game stream and one that ends while the game is on, and leaves a finished one finished")
     func gameReopens() async throws {
         let transport = FakeTransport()
         let clock = TestClock()
@@ -448,10 +501,44 @@ struct EventSlotTests {
         #expect(await eventually { clock.pendingDeadlines.contains(.seconds(15)) })
         clock.advance(by: .seconds(15))
         #expect(await eventually { await transport.openedStreams == 2 })
+        await transport.handle(1).yield(Self.state("started"))
         await transport.handle(1).finish()
+        #expect(await eventually { clock.pendingDeadlines.contains(.seconds(1)) })
+        clock.advance(by: .seconds(1))
+        #expect(await eventually { await transport.openedStreams == 3 })
+        await transport.handle(2).yield(Self.state("mate"))
+        await transport.handle(2).finish()
         _ = try await reader.value
         await settle()
-        #expect(await transport.openedStreams == 2)
+        #expect(await transport.openedStreams == 3)
+    }
+
+    @Test("A game stream that keeps ending cleanly while the game is on is reopened three times, then taken as ended")
+    func cleanEndsAreBounded() async throws {
+        let transport = FakeTransport()
+        let clock = TestClock()
+        await transport.reply { _ in Reply(status: 200, lines: [Self.state("started")]) }
+        let (client, _) = makeClient(transport, clock: clock)
+        let stream = await client.gameEventsReopening(id: "abcdefgh")
+        let reader = Task { for try await _ in stream {} }
+        let waits: [Duration?] = [nil, .seconds(1), .seconds(2)]
+        for index in 0...3 {
+            #expect(await eventually { await transport.openedStreams == index + 1 })
+            await settle()
+            await transport.handle(index).finish()
+            if index < 3, let wait = waits[index] {
+                #expect(await eventually { clock.pendingDeadlines.contains(wait) })
+                clock.advance(by: wait)
+            }
+        }
+        _ = try await reader.value
+        await settle()
+        #expect(await transport.openedStreams == 4)
+    }
+
+    private static func state(_ status: String) -> String {
+        String(decoding: Fixture.data("game-gameState"), as: UTF8.self).replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\"status\":\"started\"", with: "\"status\":\"\(status)\"")
     }
 }
 

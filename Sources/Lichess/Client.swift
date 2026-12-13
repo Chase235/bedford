@@ -68,7 +68,13 @@ public actor LichessClient {
     private var username: String?
     private var epoch = 0
     private var seekLedger = SeekLedger()
-    private var streamTasks: [UUID: Task<Void, Never>] = [:]
+    private var streams: [UUID: OpenStream] = [:]
+
+    /// A stream's task and the way to end its consumer with a reason, so a 401 reads as signed out, not a lost line.
+    private struct OpenStream {
+        let task: Task<Void, Never>
+        let finish: @Sendable (Error?) -> Void
+    }
 
     public init(
         config: LichessConfig, queue: RequestQueue, transport: any Transport, tokens: any TokenStore,
@@ -127,24 +133,40 @@ public actor LichessClient {
         endSession()
     }
 
-    /// Revokes the token on the server, whether or not that works, then deletes it and forgets the account.
+    /// Forgets the account and deletes the token at once, then revokes it on the server in the background, so a
+    /// 429 hold never keeps the token in the Keychain. The revoke waits its turn in the queue and may fail unseen.
     public func signOut() async throws {
-        try? await revokeToken()
-        defer { endSession() }
+        let token = try? await tokens.load()
+        let revoke = token.flatMap { try? revokeRequest(token: $0) }
+        endSession()
+        defer {
+            if let revoke { Task { [queue] in _ = try? await queue.send(revoke) } }
+        }
         try await tokens.delete()
     }
 
-    private func endSession() {
+    private func revokeRequest(token: String) throws -> URLRequest {
+        var request = try makeRequest("DELETE", "/api/token")
+        request.setValue(config.userAgent(username: username), forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private func endSession(reason: Error? = nil) {
         username = nil
         epoch += 1
         seekLedger = SeekLedger()
         eventSlot.clear()
-        streamTasks.values.forEach { $0.cancel() }
-        streamTasks = [:]
+        let ending = streams.values
+        streams = [:]
+        for stream in ending {
+            stream.finish(reason)
+            stream.task.cancel()
+        }
     }
 
     private func noteFailure(_ error: Error) {
-        if let error = error as? LichessError, error == .unauthorized { endSession() }
+        if let error = error as? LichessError, error == .unauthorized { endSession(reason: error) }
     }
 
     /// Reads the username from the last account call and throws notSignedIn before there is one.
@@ -167,22 +189,30 @@ public actor LichessClient {
 
     /// One request of an archive sync, through the queue like every other read.
     public func archivePage(_ step: ArchiveStep) async throws -> [FinishedGame] {
+        try await archivePageWithLines(step).games
+    }
+
+    /// The page and how many games Lichess sent, unreadable ones included, which the plan's `lines` takes.
+    public func archivePageWithLines(_ step: ArchiveStep) async throws -> (games: [FinishedGame], lines: Int) {
         guard let username else { throw LichessError.notSignedIn }
-        return try FinishedGame.page(ndjson: try await send(
+        let page = FinishedGame.page(ndjson: try await send(
             step.method, step.path(username: Form.escape(username)), query: step.query, plain: step.body,
             accept: "application/x-ndjson"
         ))
+        unreadableLines += page.unreadable
+        return (page.games, page.games.count + page.unreadable)
     }
 
     public func events() -> AsyncThrowingStream<LichessEvent, Error> {
         guard let ticket = eventSlot.claim() else {
             return AsyncThrowingStream { $0.finish(throwing: LichessError.eventStreamAlreadyOpen) }
         }
-        return decodedStream(LichessEvent.self, path: "/api/stream/event", ticket: ticket)
+        return decodedStream(LichessEvent.self, path: "/api/stream/event", ticket: ticket, needsFirstLine: false)
     }
 
+    /// Every game stream opens with gameFull, so an unreadable first line ends it with `decoding` rather than waiting.
     public func gameEvents(id: String) -> AsyncThrowingStream<GameStreamEvent, Error> {
-        decodedStream(GameStreamEvent.self, path: "/api/board/game/stream/\(Form.escape(id))", ticket: nil)
+        decodedStream(GameStreamEvent.self, path: "/api/board/game/stream/\(Form.escape(id))", ticket: nil, needsFirstLine: true)
     }
 
     /// The event stream, reopened at once when it dies or ends and then after 1, 2, 4 seconds up to 30.
@@ -190,10 +220,15 @@ public actor LichessClient {
         StreamLiveness.reopening(clock: clock) { await self.events() }
     }
 
-    /// The game stream, reopened the same way after a death. A clean end is the game ending, so it stays ended.
+    /// The game stream, reopened the same way after a death. A clean end after a finished status stays ended; one
+    /// while the game is on, as when Lichess restarts, reopens a few times in a row before it is taken as lost.
     public func gameEventsReopening(id: String) -> AsyncThrowingStream<GameStreamEvent, Error> {
-        StreamLiveness.reopening(clock: clock, reopenAfterCleanEnd: false) { await self.gameEvents(id: id) }
+        StreamLiveness.reopening(
+            clock: clock, cleanEnd: .reopenUnlessFinal(retries: Self.cleanEndRetries, isFinal: \.isFinal)
+        ) { await self.gameEvents(id: id) }
     }
+
+    static let cleanEndRetries = 3
 
     /// Sends a move. Castling goes as the king's two-square step.
     public func move(gameID: String, uci: String, offeringDraw: Bool = false) async throws {
@@ -219,12 +254,11 @@ public actor LichessClient {
         let time = minutes == minutes.rounded() ? String(Int(minutes)) : String(minutes)
         let task = Task {
             do {
-                let epoch = epoch
-                let request = try await makeRequest(
+                let (request, signer) = try await prepare(
                     "POST", "/api/board/seek",
                     form: [("time", time), ("increment", String(increment)), ("rated", String(rated)), ("color", color.rawValue)]
                 )
-                let held = try await queue.openStream(request, signer: signer(epoch: epoch))
+                let held = try await queue.openStream(request, signer: signer)
                 seekLedger.recordRealTimeOpened()
                 defer { seekLedger.recordRealTimeClosed() }
                 for try await _ in held {}
@@ -233,9 +267,9 @@ public actor LichessClient {
                 noteFailure(error)
                 continuation.finish(throwing: error is CancellationError ? nil : error)
             }
-            streamTasks[id] = nil
+            streams[id] = nil
         }
-        streamTasks[id] = task
+        streams[id] = OpenStream(task: task, finish: { continuation.finish(throwing: $0) })
         continuation.onTermination = { _ in task.cancel() }
         return stream
     }
@@ -304,11 +338,22 @@ public actor LichessClient {
         }
     }
 
+    /// Reads the token once, refusing at once when there is none, and hands it to the signer with the session it
+    /// belongs to.
+    private func prepare(
+        _ method: String, _ path: String, query: [(String, String)] = [], form: [(String, String)]? = nil,
+        plain: String? = nil, accept: String = "application/json"
+    ) async throws -> (URLRequest, RequestQueue.Signer) {
+        let epoch = epoch
+        guard let token = try await tokens.load() else { throw LichessError.notSignedIn }
+        let request = try makeRequest(method, path, query: query, form: form, plain: plain, accept: accept)
+        return (request, signer(epoch: epoch, token: token))
+    }
+
     private func makeRequest(
         _ method: String, _ path: String, query: [(String, String)] = [], form: [(String, String)]? = nil,
         plain: String? = nil, accept: String = "application/json"
-    ) async throws -> URLRequest {
-        guard try await tokens.load() != nil else { throw LichessError.notSignedIn }
+    ) throws -> URLRequest {
         var text = config.baseURL.absoluteString + path
         if !query.isEmpty {
             text += "?" + query.map { "\(Form.escape($0.0))=\(Form.escape($0.1))" }.joined(separator: "&")
@@ -329,16 +374,14 @@ public actor LichessClient {
         return request
     }
 
-    /// Token and name are read when the request reaches the wire, so a request that waited out a hold never carries
-    /// a token or name from a session that has ended.
-    private func signer(epoch: Int) -> RequestQueue.Signer {
-        { request in try await self.sign(request, epoch: epoch) }
+    /// The session and name are checked when the request reaches the wire, so a request that waited out a hold never
+    /// carries a token or name from a session that has ended. Every token change ends the session first.
+    private func signer(epoch: Int, token: String) -> RequestQueue.Signer {
+        { request in try await self.sign(request, epoch: epoch, token: token) }
     }
 
-    private func sign(_ request: URLRequest, epoch: Int) async throws -> URLRequest {
-        guard epoch == self.epoch, let token = try await tokens.load(), epoch == self.epoch else {
-            throw LichessError.notSignedIn
-        }
+    private func sign(_ request: URLRequest, epoch: Int, token: String) throws -> URLRequest {
+        guard epoch == self.epoch else { throw LichessError.notSignedIn }
         var request = request
         request.setValue(config.userAgent(username: username), forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -349,10 +392,9 @@ public actor LichessClient {
         _ method: String, _ path: String, query: [(String, String)] = [], form: [(String, String)]? = nil,
         plain: String? = nil, accept: String = "application/json", priority: RequestQueue.Priority = .normal
     ) async throws -> Data {
-        let epoch = epoch
-        let request = try await makeRequest(method, path, query: query, form: form, plain: plain, accept: accept)
+        let (request, signer) = try await prepare(method, path, query: query, form: form, plain: plain, accept: accept)
         do {
-            let (data, response) = try await queue.send(request, priority: priority, signer: signer(epoch: epoch))
+            let (data, response) = try await queue.send(request, priority: priority, signer: signer)
             guard (200..<300).contains(response.statusCode) else {
                 throw LichessError.response(status: response.statusCode, body: data)
             }
@@ -376,7 +418,7 @@ public actor LichessClient {
     }
 
     private func decodedStream<T: Decodable & Sendable>(
-        _ type: T.Type, path: String, ticket: UInt64?
+        _ type: T.Type, path: String, ticket: UInt64?, needsFirstLine: Bool
     ) -> AsyncThrowingStream<T, Error> {
         let (stream, continuation) = AsyncThrowingStream<T, Error>.makeStream()
         let id = UUID()
@@ -384,19 +426,23 @@ public actor LichessClient {
         let task = Task {
             var failure: Error?
             do {
-                let epoch = epoch
-                let request = try await makeRequest("GET", path, accept: "application/x-ndjson")
+                let (request, signer) = try await prepare("GET", path, accept: "application/x-ndjson")
                 let lines = StreamLiveness.watch(
-                    try await queue.openStream(request, signer: signer(epoch: epoch)), clock: clock, silenceLimit: StreamLiveness.silenceLimit, monitor: liveness,
+                    try await queue.openStream(request, signer: signer), clock: clock, silenceLimit: StreamLiveness.silenceLimit, monitor: liveness,
                     passesKeepAlives: false
                 )
                 let decoder = JSONDecoder()
+                var isFirst = true
                 for try await line in lines where !line.allSatisfy(\.isWhitespace) {
                     // A line Bedford cannot read is passed over, so one of them never ends the stream.
                     guard let value = try? decoder.decode(T.self, from: Data(line.utf8)) else {
                         unreadableLines += 1
+                        if isFirst, needsFirstLine {
+                            throw LichessError.decoding("Lichess sent something Bedford could not read.")
+                        }
                         continue
                     }
+                    isFirst = false
                     continuation.yield(value)
                 }
             } catch {
@@ -404,10 +450,10 @@ public actor LichessClient {
             }
             if let failure { noteFailure(failure) }
             if let ticket { slot.release(ticket) }
-            streamTasks[id] = nil
+            streams[id] = nil
             continuation.finish(throwing: failure)
         }
-        streamTasks[id] = task
+        streams[id] = OpenStream(task: task, finish: { continuation.finish(throwing: $0) })
         continuation.onTermination = { _ in
             task.cancel()
             if let ticket { slot.release(ticket) }
