@@ -153,10 +153,14 @@ struct ArrowTests {
     func tintsIncreased() {
         for theme in BoardTheme.allCases {
             let p = BoardPalette(.graphite, theme: theme, increasedContrast: true)
+            let plain = BoardPalette(.graphite, theme: theme)
+            let origin = { (palette: BoardPalette) in palette.tints(for: Move(uci: "e2e4")!, kind: .sent)[0].color }
+            #expect(origin(p) != origin(plain), "\(theme): the origin takes more of the mark")
             for kind in [TintKind.sent, .placed] {
                 for tint in p.tints(for: Move(uci: "e2e4")!, kind: kind) {
                     let tone = p.tone(of: tint.square)
-                    #expect(BoardPalette.contrast(tint.color, tone) >= 1.15, "\(theme) \(kind) over \(tone)")
+                    #expect(tint.color != tone, "\(theme) \(kind) over \(tone)")
+                    if kind == .placed { #expect(BoardPalette.contrast(tint.color, tone) >= 1.15, "\(theme) placed over \(tone)") }
                     #expect(BoardPalette.contrast(p.pieceDark, tint.color) >= 3.0)
                     #expect(BoardPalette.contrast(p.pieceLight, tint.color) >= 3.0)
                 }

@@ -154,10 +154,27 @@ extension BoardView {
         commit(move, node: node, style: .typed, dragged: false, notify: false)
     }
 
-    /// Shows a move the player has not seen. The earlier position stays, waits a beat, then the move plays.
+    /// Shows a move the player has not seen. The earlier position stays, waits a beat, then the move plays. Under
+    /// Reduce Motion nothing travels: the board cuts to the move and its marks fade in once.
     public func showUnseenMove(_ move: Move, resulting model: BoardModel) {
         settleInFlight()
-        after(Motion.unseenBeat) { [weak self] in self?.playRemote(move, resulting: model, style: .opponent) }
+        unseenCount += 1
+        guard !reduceMotion else {
+            let before = self.model.position
+            setModel(model, animated: false)
+            stage.tintsLayer.opacity = 0
+            tween(Motion.unseenFade, update: { [weak self] t in self?.stage.tintsLayer.opacity = Float(t) }) { [weak self] in
+                self?.stage.tintsLayer.opacity = 1
+            }
+            announce(move, before: before, resulting: model, mine: false, yourMove: model.movableSide == model.position.sideToMove)
+            return
+        }
+        unseenTarget = model
+        after(Motion.unseenBeat) { [weak self] in
+            guard let self, let target = self.unseenTarget else { return }
+            self.unseenTarget = nil
+            self.playRemote(move, resulting: target, style: .opponent)
+        }
     }
 
     /// A landing holds `lastLanding` for the result beat, so a result that comes with one waits for it.

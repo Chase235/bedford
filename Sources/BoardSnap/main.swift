@@ -226,11 +226,63 @@ func sequence(_ out: String, _ frames: String) {
     print("frames \(index), ffmpeg status \(process.terminationStatus)")
 }
 
+/// One PNG per line of `list`: `name|fen|last move in UCI or -|white or black`, drawn with the app's board.
+@MainActor
+func positions(_ out: String, _ list: String) {
+    try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    guard let text = try? String(contentsOfFile: list, encoding: .utf8) else { return print("no list at \(list)") }
+    for line in text.split(separator: "\n") {
+        let parts = line.split(separator: "|").map(String.init)
+        guard parts.count == 4, let position = Position(fen: parts[1]) else { print("skipped \(line)"); continue }
+        let rig = Rig(q: 64, scale: 2, position: position, orientation: parts[3] == "black" ? .black : .white,
+                      lastMove: parts[2] == "-" ? nil : Move(uci: parts[2]))
+        writePNG(framed(rig), to: "\(out)/\(parts[0]).png")
+    }
+}
+
+/// Replays a classic game from a PGN at the app's speed for the opening, then ramps into a time-lapse,
+/// writing frames for ffmpeg: the sketch of the Journeys home hero.
+@MainActor func classic(_ out: String, _ pgnPath: String) {
+    let fm = FileManager.default
+    try? fm.removeItem(atPath: out)
+    try? fm.createDirectory(atPath: out, withIntermediateDirectories: true)
+    guard let text = try? String(contentsOfFile: pgnPath, encoding: .utf8) else { return print("no pgn at \(pgnPath)") }
+    let body = text.split(separator: "\n").filter { !$0.hasPrefix("[") }.joined(separator: " ")
+        .replacingOccurrences(of: "\\{[^}]*\\}", with: " ", options: .regularExpression)
+    let sans = body.split(whereSeparator: \.isWhitespace).map(String.init).compactMap { token -> String? in
+        let t = token.replacingOccurrences(of: "^[0-9]+\\.+", with: "", options: .regularExpression)
+        return t.isEmpty || ["1-0", "0-1", "1/2-1/2", "*"].contains(t) ? nil : t
+    }
+    let rig = Rig(q: 64, scale: 2)
+    let opening = 6, lapse = 8.0
+    var rate = 1.0, budget = 0.0, index = 0
+    rig.onFrame = {
+        budget += 1 / rate
+        guard budget >= 1 else { return }
+        budget -= 1
+        writePNG(framed(rig), to: String(format: "%@/f%05d.png", out, index))
+        index += 1
+    }
+    rig.run(1.0)
+    for (i, san) in sans.enumerated() {
+        let ramp = min(1, max(0, Double(i - opening) / 10))
+        rate = 1 + (lapse - 1) * ramp * ramp * (3 - 2 * ramp)
+        if i >= sans.count - 2 { rate = 1 }
+        rig.opponent(san)
+        rig.run(i < opening || i >= sans.count - 2 ? 1.2 : 0.62)
+    }
+    rate = 1
+    rig.run(2.5)
+    print("\(sans.count) plies, \(index) frames")
+}
+
 MainActor.assumeIsolated {
     switch arguments[1] {
     case "stills": stills(arguments[2])
     case "harden": harden(arguments[2])
+    case "positions" where arguments.count >= 4: positions(arguments[2], arguments[3])
     case "sequence" where arguments.count >= 4: sequence(arguments[2], arguments[3])
+    case "classic" where arguments.count >= 4: classic(arguments[2], arguments[3])
     default: print("unknown command")
     }
 }

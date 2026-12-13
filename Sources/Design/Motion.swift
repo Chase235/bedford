@@ -38,7 +38,8 @@ public enum Motion {
     public static let beat: TimeInterval = 0.030
     public static let skipWindow: TimeInterval = 0.150
     public static let hold: TimeInterval = 1.0
-    public static let unseenBeat: TimeInterval = 0.150
+    public static let unseenBeat: TimeInterval = 0.400
+    public static let unseenFade: TimeInterval = 0.300
     public static let resultBeat: TimeInterval = 0.400
     public static let resultDead: TimeInterval = 1.0
     public static let reducedDissolve: TimeInterval = 0.120

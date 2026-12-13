@@ -111,6 +111,8 @@ public struct PlayState: Sendable, Hashable {
     public var words = FootWords()
     /// The status line only says whose move it is, so focus leaves it out.
     public var statusRests = false
+    /// The game moved on while an earlier move shows.
+    public var hasMovedOn = false
 }
 
 enum Presenter {
@@ -215,13 +217,14 @@ enum Presenter {
 
     /// One line, from the snapshot's send state, offers, check, result or notice, in the spec's words.
     static func statusLine(
-        snapshot: GameSnapshot, typed: TypedMoveState, viewing: Int?, reviewNotice: String?
+        snapshot: GameSnapshot, typed: TypedMoveState, viewing: Int?, reviewNotice: String?, movedOn: Bool = false
     ) -> String {
         if let viewing {
             guard snapshot.result == nil else {
                 return viewing == 0 ? "Start of the game. Down returns." : MoveCount.text(ply: viewing, total: snapshot.moves.count) + ". Down returns."
             }
-            let back = " Down or Back to now returns."
+            let yours = movedOn && snapshot.kind != .local && snapshot.current.sideToMove == snapshot.playerSide
+            let back = (yours ? " Your move." : "") + " Down or Back to now returns."
             return viewing == 0 ? "Start of the game." + back : MoveCount.text(ply: viewing, total: snapshot.moves.count) + ", looking back." + back
         }
         if let notice = snapshot.notice { return notice }

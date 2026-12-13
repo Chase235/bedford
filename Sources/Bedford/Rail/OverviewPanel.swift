@@ -19,6 +19,7 @@ extension RailBuilder {
     static func overview(_ model: AppModel, now: ContinuousClock.Instant) -> OverviewContent {
         if model.railView == .watch { return watchPage(model) }
         if model.railView == .puzzles { return puzzleMessage(model) }
+        if model.railView == .journeys { return journeysPage(model) }
         return gamesPage(model, now: now)
     }
 
@@ -505,7 +506,7 @@ public final class OverviewPanel: NSView {
             guard groups.indices.contains(index) else { layer.isHidden = true; continue }
             layer.isHidden = false
             let group = groups[index]
-            layer.update(frame: grid.containers[index], title: group.title, count: String(group.count), hint: group.hint, scale: scale)
+            layer.update(frame: grid.containers[index], title: group.title, count: group.figure ?? String(group.count), hint: group.hint, scale: scale)
         }
     }
 

@@ -190,12 +190,14 @@ final class RecordView: OverlayView {
 
     // MARK: Stepping
 
-    /// A click on a move steps there. The model steps one move at a time, or to either end.
+    /// A click on a move steps there. A game in progress jumps in one change, so the pieces glide once; elsewhere the
+    /// model steps one move at a time, or to either end.
     func step(toPly target: Int) {
         let from = currentPly
         let total = plyCount
         guard target != from else { return }
         let model = self.model
+        if case .game = model.surface, model.play?.tried == nil { return model.showGame(atPly: target) }
         Task {
             if target == 0 {
                 await model.step(.start)

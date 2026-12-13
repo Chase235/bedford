@@ -221,7 +221,7 @@ struct BoardViewTests {
 
     // MARK: Tints
 
-    @Test("A marked square takes the other square's value and the tint's hue, so every piece keeps 3 to 1 on it")
+    @Test("A marked square changes, and every piece keeps 3 to 1 on it")
     func tints() {
         for theme in BoardTheme.allCases {
             for increased in [false, true] {
@@ -485,6 +485,42 @@ struct BoardViewTests {
         h.view.setModel(other, animated: false)
         #expect(!h.view.needsFrames)
         #expect(h.node("e5") != nil && h.node("f3") != nil && h.node("e2") == nil)
+    }
+
+    @Test("A step glides the pieces, and cuts under Reduce Motion")
+    func stepGlides() {
+        for reduce in [false, true] {
+            let h = Harness(reduce: reduce)
+            var model = h.model
+            model.viewingEarlier = true
+            h.view.setModel(model, animated: false)
+            var next = model
+            next.position = Position.start.applying(Move(uci: "e2e4")!)!
+            next.lastMove = Move(uci: "e2e4")
+            h.view.stepModel(next)
+            #expect(h.view.needsFrames == !reduce)
+            h.run(2)
+            #expect(h.node("e4") != nil && h.node("e2") == nil)
+            #expect(!h.view.needsFrames)
+            #expect(h.backend.scheduled.isEmpty)
+        }
+    }
+
+    @Test("A press on a piece while an earlier move shows tells the app, and on an empty square does not")
+    func pressLookingBack() {
+        let h = Harness()
+        var model = h.model
+        model.viewingEarlier = true
+        h.view.setModel(model, animated: false)
+        h.press("e4")
+        #expect(h.lookingBackPresses == 0)
+        h.press("e2")
+        #expect(h.lookingBackPresses == 1)
+        #expect(h.view.press == nil && h.view.selection == nil)
+        model.viewingEarlier = false
+        h.view.setModel(model, animated: false)
+        h.press("e2")
+        #expect(h.lookingBackPresses == 1)
     }
 
     @Test("The sprites are drawn off the main thread at launch")

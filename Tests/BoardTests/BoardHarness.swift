@@ -14,6 +14,7 @@ final class Harness: BoardDelegate {
     var premoveClears = 0
     var refusals = 0
     var presses = 0
+    var lookingBackPresses = 0
     var legal: ((Square) -> Set<Square>)?
     var time = 0.0
     let q: CGFloat
@@ -60,6 +61,7 @@ final class Harness: BoardDelegate {
     func boardDidClearPremove(_ board: BoardView) { premoveClears += 1 }
     func boardDidRefuseMove(_ board: BoardView) { refusals += 1 }
     func boardDidPress(_ board: BoardView) { presses += 1 }
+    func boardDidPressPieceLookingBack(_ board: BoardView) { lookingBackPresses += 1 }
 
     static func sq(_ name: String) -> Square { Square(name: name)! }
 

@@ -22,6 +22,8 @@ public struct Position: Sendable, Hashable {
 
     public var fullMoveNumber: Int { core.counter.fullMoves }
 
+    public var halfMoveClock: Int { core.counter.halfMoves }
+
     public func piece(at square: Square) -> Piece? {
         core.board[square.core]?.piece
     }

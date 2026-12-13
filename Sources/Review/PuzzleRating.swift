@@ -14,7 +14,7 @@ public struct PuzzleRating: Sendable, Hashable, Codable {
     static let maxVolatility = 0.1
     static let minRating = 400.0
     static let maxChange = 700.0
-    static let provisionalDeviation = 110.0
+    public static let provisionalDeviation = 110.0
 
     public init(rating: Double, deviation: Double, volatility: Double) {
         self.rating = rating

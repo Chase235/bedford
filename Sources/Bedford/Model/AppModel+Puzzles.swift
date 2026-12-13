@@ -10,6 +10,10 @@ extension AppModel {
     /// Opens the next puzzle near the player's rating. A puzzle holds only what the bundle holds, so it asks the lock for nothing.
     @discardableResult
     public func openNextPuzzle() async -> ReplayOutcome {
+        if puzzles.lesson != nil, case .puzzle = surface {
+            await advanceLesson()
+            return .opened
+        }
         let desk = puzzles
         var leftUnsolved = false
         if let open = desk.run, open.phase == .solving {
@@ -31,13 +35,14 @@ extension AppModel {
         return outcome
     }
 
-    func openPuzzle(_ puzzle: Puzzle) async -> ReplayOutcome {
-        if asksBeforeLeaving({ [self] in _ = await openPuzzle(puzzle) }) { return .refused(AskWords.leave) }
+    func openPuzzle(_ puzzle: Puzzle, lesson: Lesson? = nil, oracle: (any PuzzleOracle)? = nil) async -> ReplayOutcome {
+        if asksBeforeLeaving({ [self] in _ = await openPuzzle(puzzle, lesson: lesson, oracle: oracle) }) { return .refused(AskWords.leave) }
         openGeneration += 1
         let swap = await swapBoard()
         defer { swap.end() }
         let desk = puzzles
-        desk.run = PuzzleRun(puzzle: puzzle)
+        desk.run = PuzzleRun(puzzle: puzzle, oracle: oracle)
+        desk.lesson = lesson
         desk.viewPly = nil
         desk.note = nil
         desk.wrongMove = nil
@@ -46,7 +51,7 @@ extension AppModel {
         before.checkSquare = Presenter.checkSquare(puzzle.record.start)
         desk.arrival = PuzzleState.Arrival(before: before, move: puzzle.record.moves[0].move)
         surface = .puzzle(puzzle.id)
-        railView = .puzzles
+        railView = lesson == nil ? .puzzles : .journeys
         refreshPuzzle()
         return .opened
     }
@@ -86,6 +91,7 @@ extension AppModel {
             break
         }
         desk.settle(run)
+        recordLessonResult()
         refreshPuzzle(refused: step == .ignored)
     }
 
@@ -106,11 +112,20 @@ extension AppModel {
         puzzles.wrongMove = nil
         puzzles.arrival = nil
         puzzles.settle(run)
+        recordLessonResult()
         refreshPuzzle()
     }
 
     /// Left and Right through the line, once the puzzle is over.
     func stepPuzzle(_ direction: StepDirection) async {
+        if puzzles.lesson?.isConcept == true {
+            switch direction {
+            case .back: await conceptBack()
+            case .forward: await advanceLesson()
+            case .start, .end: break
+            }
+            return
+        }
         guard let run = puzzles.run, run.phase != .solving else { return }
         let total = run.moves.count
         let ply = puzzles.viewPly ?? total
@@ -134,6 +149,14 @@ extension AppModel {
         default: break
         }
         guard case .puzzle = surface, let state = puzzles.state else { return nil }
+        if let lesson = puzzles.lesson, lesson.isConcept {
+            switch id {
+            case .flipBoard, .nextBoardTheme, .stepForward: return true
+            case .stepBack: return lesson.at > 0
+            case .stepToStart, .stepToEnd: return false
+            default: return nil
+            }
+        }
         switch id {
         case .flipBoard, .nextBoardTheme: return true
         case .stepBack, .stepToStart: return state.isOver && state.ply > 0
@@ -165,8 +188,11 @@ extension AppModel {
         board.viewingEarlier = ply < total
         if refused { board.sendState = .refused }
 
-        let status: String
+        var status: String
         var actions: [PuzzleAction]
+        if let lesson = desk.lesson {
+            (status, actions) = lessonStatus(lesson, run: run, ply: ply, total: total)
+        } else {
         switch run.phase {
         case .solving:
             status = desk.note ?? PuzzleWords.find(puzzle.solver)
@@ -181,13 +207,14 @@ extension AppModel {
             status = ply < total ? MoveCount.text(ply: ply, total: total) + "." : shown.joined(separator: " ")
             actions = [.next]
         }
+        }
         desk.beat += 1
-        let arrival = ply == total ? desk.arrival : nil
+        let arrival = ply == total || desk.lesson?.isConcept == true ? desk.arrival : nil
         desk.arrival = nil
         func strip(_ side: Side) -> StripState {
             StripState(
                 side: side, name: side == .white ? "White" : "Black", title: nil,
-                rating: isOver && side != puzzle.solver ? puzzle.rating : nil, taken: [], lead: 0, clock: nil,
+                rating: isOver && side != puzzle.solver && desk.lesson == nil ? puzzle.rating : nil, taken: [], lead: 0, clock: nil,
                 isToMove: !isOver && position.sideToMove == side)
         }
         desk.state = PuzzleState(

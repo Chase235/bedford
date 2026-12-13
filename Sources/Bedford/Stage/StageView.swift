@@ -63,7 +63,6 @@ public final class StageView: NSView {
     }
 
     var shownBoardID: String?
-    var seenPlies: [String: Int] = [:]
     var hadResult: [String: Bool] = [:]
     var reviewScheduled: Set<String> = []
     var pendingAsk: GameActionKind?

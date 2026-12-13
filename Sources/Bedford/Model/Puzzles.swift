@@ -46,6 +46,7 @@ enum PuzzleWords {
     static let firstWrong = "Wrong move. This puzzle now counts as missed."
     static let skipped = "Skipped."
     static let solved = "Solved."
+    static let wrongPlain = "Wrong move."
     static let shown = "The answer."
     static let steps = "The arrows step through it."
     static let countsAsMissed = "It counts as missed."
@@ -81,6 +82,8 @@ public final class PuzzleDesk {
     /// What the puzzle's first result did to the rating, for the solved and answer lines.
     @ObservationIgnored var change: Int?
     @ObservationIgnored var ledger = PuzzleLedger()
+    /// A Journeys step or review on the board. Its results go to the journal and leave the rating alone.
+    @ObservationIgnored var lesson: Lesson?
     /// Puzzles passed over since launch, so Next puzzle does not hand the same one back.
     @ObservationIgnored var skipped: Set<String> = []
     @ObservationIgnored var defaults: UserDefaults?
@@ -108,7 +111,7 @@ public final class PuzzleDesk {
 
     /// Takes the run's first result into the ledger, once, and keeps it on this Mac.
     func settle(_ run: PuzzleRun) {
-        guard let won = run.firstResult, !ledger.played.contains(run.puzzle.id) else { return }
+        guard lesson == nil, let won = run.firstResult, !ledger.played.contains(run.puzzle.id) else { return }
         let before = Int(ledger.rating.rating)
         ledger.record(run.puzzle, won: won)
         rating = ledger.rating
@@ -119,6 +122,7 @@ public final class PuzzleDesk {
     }
 
     func clear() {
+        lesson = nil
         wrongMove = nil
         change = nil
         run = nil

@@ -53,6 +53,10 @@ extension BoardView {
             cursor = nil
             refreshMarks()
         }
+        if model.viewingEarlier, let square = geometry.square(at: pt), model.position.piece(at: square) != nil {
+            delegate?.boardDidPressPieceLookingBack(self)
+            return
+        }
         guard interactive else { return }
         let square = geometry.square(at: pt)
         if let sel = selection, let square {

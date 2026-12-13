@@ -86,7 +86,7 @@ extension AppModel {
         else { return true }
         let words = AskWords.placedAtQuit(snap.positions[snap.positions.count - 2].san(for: placed))
         if statusNote == words, transientNote == words { return true }
-        viewPly = nil
+        lookBack.goLive(count: liveCount(snap))
         statusNote = words
         transientNote = words
         rebuildPlay()

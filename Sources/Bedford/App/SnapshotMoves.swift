@@ -4,7 +4,7 @@ import Rules
 /// engine, and a look back at an earlier move with its one way home.
 @MainActor
 enum SnapshotMoves {
-    static let states = ["ask-draw", "ask-leave", "back-to-now"]
+    static let states = ["ask-draw", "ask-leave", "back-to-now", "notation-jump", "notation-moved-on"]
 
     static func arrange(_ state: String, model: AppModel, stage: StageView) async -> Bool {
         switch state {
@@ -24,6 +24,24 @@ enum SnapshotMoves {
             await model.step(.back)
             stage.sync()
             return model.play?.isViewingEarlier == true
+        case "notation-jump":
+            guard await model.openGame(id: "dm0rapid"), await Snapshot.settle({ model.play != nil }) else { return false }
+            stage.record.step(toPly: 3)
+            stage.sync()
+            return model.play?.ply == 3
+        case "notation-moved-on":
+            // The demo opponent answers a second after the move, so the answer arrives while the board is back.
+            guard await model.openGame(id: "dm0rapid"), await Snapshot.settle({ model.play != nil }),
+                let board = model.play?.board, board.movableSide == board.position.sideToMove,
+                let move = board.position.legalMoves().first
+            else { return false }
+            let count = model.play?.plyCount ?? 0
+            await model.place(move)
+            guard await Snapshot.settle({ model.play?.plyCount == count + 1 }) else { return false }
+            model.showGame(atPly: 3)
+            guard await Snapshot.settle({ model.play?.plyCount == count + 2 && model.play?.hasMovedOn == true }) else { return false }
+            stage.sync()
+            return true
         default:
             return false
         }

@@ -1,0 +1,306 @@
+import AppKit
+import Design
+import Journeys
+
+/// The opening's words, approved by Chase on 2026-12-12 (`state/2026-12-12-journeys-opening-words.md`).
+enum OpeningWords {
+    static let levelTitle = "How’s your chess these days?"
+    static let levelLine = "Pick the closest. It sets where each journey begins, and you can change your mind later."
+    static let levelButton = "That’s me"
+    static let placementTitle = "Find your starting square"
+    static let placementLichess = "Bedford ported your puzzle rating over from Lichess."
+    static func placementFigure(_ games: Int) -> String {
+        "Lichess puzzle rating, earned over \(games) \(games == 1 ? "puzzle" : "puzzles")"
+    }
+    static let placementBody =
+        "Ten puzzles find your place in each journey, so you never sit through what you already know. Five minutes or so, and your rating will not change in this journey."
+    static let play = "Play the ten puzzles"
+    static let skip = "Skip ahead, trust my answer"
+    static let threeTitle = "Three to start you off"
+    static func threeLine(_ level: Level) -> String {
+        "Picked for \(level.name.lowercased()) players. You can play up to three journeys at a time."
+    }
+    static let swap = "Swap it"
+    static let reviewTime = "A few minutes of review each day"
+    static let reviewNote =
+        "The positions that got away come back, spaced out on purpose. All three journeys share this one daily slot, so review never piles up."
+    static let setOff = "Set off"
+    static func page(_ stage: OpeningStage) -> String {
+        switch stage {
+        case .level: "1 of 3"
+        case .placement: "2 of 3"
+        case .firstThree: "3 of 3"
+        }
+    }
+}
+
+/// The five answers to the level question, each a wrapped line over the level's name. The chosen one takes the
+/// selection fill; Up and Down move it.
+final class LevelList: OverlayView {
+    var ink = OverlayInk() { didSet { if ink != oldValue { needsDisplay = true } } }
+    var chosen: Level? { didSet { if chosen != oldValue { needsDisplay = true; setAccessibilityValue(chosen?.name) } } }
+    var onChoose: ((Level) -> Void)?
+    static let pad: CGFloat = 10
+    static let gap: CGFloat = 2
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioGroup)
+        setAccessibilityLabel(OpeningWords.levelTitle)
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var focusRingType: NSFocusRingType {
+        get { .none }
+        set {}
+    }
+
+    func height(width: CGFloat) -> CGFloat {
+        Level.allCases.reduce(0) { $0 + rowHeight($1, width: width) + Self.gap } - Self.gap
+    }
+
+    private func rowHeight(_ level: Level, width: CGFloat) -> CGFloat {
+        let text = width - 2 * Self.pad
+        return Self.pad + ink.wrappedHeight(level.answer, role: OverlayRoles.body, width: text) + 2
+            + OverlayFonts.lineHeight(OverlayRoles.labelDim) + Self.pad
+    }
+
+    private func rows() -> [(Level, CGRect)] {
+        var y: CGFloat = 0
+        return Level.allCases.map { level in
+            let height = rowHeight(level, width: bounds.width)
+            defer { y += height + Self.gap }
+            return (level, CGRect(x: 0, y: y, width: bounds.width, height: height))
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for (level, rect) in rows() {
+            if level == chosen {
+                ink.ns(ink.selection).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: OverlayMetrics.rowRadius, yRadius: OverlayMetrics.rowRadius).fill()
+            }
+            let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
+            let answer = ink.wrappedHeight(level.answer, role: OverlayRoles.body, width: inner.width)
+            ink.drawWrapped(
+                level.answer, role: OverlayRoles.body, in: CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: answer),
+                color: level == chosen ? .text : nil)
+            ink.drawLine(
+                level.name, role: OverlayRoles.labelDim,
+                in: CGRect(x: inner.minX, y: inner.minY + answer + 2, width: inner.width, height: OverlayFonts.lineHeight(OverlayRoles.labelDim)))
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let (level, _) = rows().first(where: { $0.1.contains(point) }) { onChoose?(level) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let all = Level.allCases
+        let index = chosen.flatMap { all.firstIndex(of: $0) }
+        switch event.keyCode {
+        case 125: onChoose?(all[min(all.count - 1, index.map { $0 + 1 } ?? 0)])
+        case 126: onChoose?(all[max(0, index.map { $0 - 1 } ?? 0)])
+        default: super.keyDown(with: event)
+        }
+    }
+}
+
+/// The Journeys opening: the level question, placement, then the first three journeys and the daily review time.
+/// One card, three pages; the placement puzzles themselves run on the puzzle board.
+final class JourneysOpeningCard: OverlayCardView, OverlayCard {
+    let model: AppModel
+    private let levels = LevelList(frame: .zero)
+    private let primary = OverlayButton(title: "", style: .solid)
+    private let secondary = OverlayButton(title: OpeningWords.skip, style: .outline)
+    private var swaps: [OverlayButton] = []
+    private let minutes: OverlaySegmented
+
+    init(model: AppModel) {
+        self.model = model
+        minutes = OverlaySegmented(
+            label: OpeningWords.reviewTime, segments: DailyCap.choices.map { Segment("\($0) min") },
+            selected: DailyCap.choices.firstIndex(of: model.journeys.draft.minutes) ?? 1)
+        super.init(frame: .zero)
+        setAccessibilityRole(.group)
+        for view in [levels, primary, secondary, minutes] as [NSView] { addSubview(view) }
+        for _ in 0..<3 {
+            let swap = OverlayButton(title: OpeningWords.swap, style: .word)
+            swaps.append(swap)
+            addSubview(swap)
+        }
+        levels.chosen = model.journeys.draft.level
+        levels.onChoose = { [weak self] level in
+            self?.model.chooseLevel(level)
+            self?.refresh()
+        }
+        primary.onPress = { [weak self] in self?.pressPrimary() }
+        secondary.onPress = { [weak self] in
+            self?.model.skipPlacement()
+            self?.refresh()
+        }
+        for (index, swap) in swaps.enumerated() {
+            swap.onPress = { [weak self] in
+                guard let self, self.model.journeys.draft.picks.indices.contains(index) else { return }
+                self.model.journeys.draft.swap(self.model.journeys.draft.picks[index])
+                self.refresh()
+            }
+        }
+        minutes.onChange = { [weak self] index in self?.model.journeys.draft.minutes = DailyCap.choices[index] }
+    }
+
+    private var stage: OpeningStage { model.journeys.opening }
+
+    var openingFocus: NSView? { stage == .level ? levels : primary }
+
+    override var tabStops: [NSView] {
+        switch stage {
+        case .level: [levels, primary]
+        case .placement: [primary, secondary]
+        case .firstThree: swaps + [minutes, primary]
+        }
+    }
+
+    override func inkDidChange() {
+        for button in [primary, secondary] + swaps { button.ink = ink }
+        levels.ink = ink
+        minutes.ink = ink
+    }
+
+    private func pressPrimary() {
+        switch stage {
+        case .level:
+            model.confirmLevel()
+            refresh()
+            window?.makeFirstResponder(primary)
+        case .placement:
+            onClose?()
+            Task { await model.startPlacement() }
+        case .firstThree:
+            onClose?()
+            Task { await model.setOffJourneys() }
+        }
+    }
+
+    private func refresh() {
+        levels.chosen = model.journeys.draft.level
+        if let host = superview?.bounds.size { place(in: host) }
+        needsDisplay = true
+    }
+
+    func place(in host: CGSize) {
+        let width = max(0, min(OverlayMetrics.formWidth + 60, host.width - 2 * Metrics.inset))
+        let height = layOut(width: width, measuring: true)
+        frame = CGRect(
+            x: ((host.width - width) / 2).rounded(), y: max(Metrics.inset, ((host.height - height) / 2).rounded()), width: width,
+            height: height)
+        layOut(width: width)
+    }
+
+    @discardableResult
+    private func layOut(width: CGFloat, measuring: Bool = false) -> CGFloat {
+        let pad = Metrics.padding
+        let inner = width - 2 * pad
+        let line = OverlayFonts.lineHeight(OverlayRoles.body)
+        var y = pad
+        var items: [DrawnText] = []
+        func title(_ text: String) {
+            items.append(DrawnText(text: text, role: OverlayRoles.display, rect: CGRect(x: pad, y: y, width: inner, height: OverlayMetrics.paletteHeader)))
+            y += OverlayMetrics.paletteHeader + OverlayMetrics.labelGap
+        }
+        func wrapped(_ text: String, role: OverlayRole = OverlayRoles.dim, x: CGFloat? = nil, width: CGFloat? = nil) {
+            let w = width ?? inner
+            let height = ink.wrappedHeight(text, role: role, width: w)
+            items.append(DrawnText(text: text, role: role, rect: CGRect(x: x ?? pad, y: y, width: w, height: height), wraps: true))
+            y += height
+        }
+        let draft = model.journeys.draft
+        levels.isHidden = stage != .level
+        secondary.isHidden = stage != .placement
+        minutes.isHidden = stage != .firstThree
+        for swap in swaps { swap.isHidden = stage != .firstThree }
+
+        switch stage {
+        case .level:
+            title(OpeningWords.levelTitle)
+            wrapped(OpeningWords.levelLine)
+            y += OverlayMetrics.sectionGap
+            let height = levels.height(width: inner)
+            if !measuring { levels.frame = CGRect(x: pad, y: y, width: inner, height: height) }
+            y += height
+            primary.title = OpeningWords.levelButton
+            primary.isOn = draft.level != nil
+        case .placement:
+            title(OpeningWords.placementTitle)
+            if let rating = model.journeys.lichessPuzzles?.rating, let games = model.journeys.lichessPuzzles?.games, games > 0 {
+                wrapped(OpeningWords.placementLichess)
+                y += OverlayMetrics.sectionGap
+                let figure = OverlayRoles.display
+                let figureWidth = ceil(ink.width(of: String(rating), role: figure)) + OverlayMetrics.columnGap
+                items.append(DrawnText(text: String(rating), role: figure, rect: CGRect(x: pad, y: y, width: figureWidth, height: OverlayMetrics.paletteHeader)))
+                items.append(
+                    DrawnText(
+                        text: OpeningWords.placementFigure(games), role: OverlayRoles.dim,
+                        rect: CGRect(x: pad + figureWidth, y: y, width: inner - figureWidth, height: OverlayMetrics.paletteHeader)))
+                y += OverlayMetrics.paletteHeader
+            }
+            y += OverlayMetrics.sectionGap
+            wrapped(OpeningWords.placementBody, role: OverlayRoles.body)
+            primary.title = OpeningWords.play
+            primary.isOn = true
+        case .firstThree:
+            title(OpeningWords.threeTitle)
+            wrapped(OpeningWords.threeLine(draft.level ?? .club))
+            y += OverlayMetrics.sectionGap
+            let swapWidth = ceil(ink.width(of: OpeningWords.swap, role: OverlayRoles.body)) + 24
+            let text = inner - swapWidth - OverlayMetrics.columnGap
+            for (index, id) in draft.picks.enumerated() {
+                guard let journey = JourneyDesk.journey(id) else { continue }
+                let top = y
+                items.append(DrawnText(text: journey.name, role: OverlayRoles.body, rect: CGRect(x: pad, y: y, width: text, height: line)))
+                y += line
+                wrapped(journey.line, width: text)
+                y += 2
+                let join = Counted.joinLine(steps: journey.steps.count, join: draft.joins[id] ?? 0)
+                items.append(
+                    DrawnText(text: join, role: OverlayRoles.labelDim, rect: CGRect(x: pad, y: y, width: text, height: OverlayFonts.lineHeight(OverlayRoles.labelDim))))
+                y += OverlayFonts.lineHeight(OverlayRoles.labelDim)
+                if !measuring, swaps.indices.contains(index) {
+                    swaps[index].frame = CGRect(
+                        x: pad + inner - swapWidth, y: (top + (y - top - OverlayMetrics.controlHeight) / 2).rounded(), width: swapWidth,
+                        height: OverlayMetrics.controlHeight)
+                }
+                y += OverlayMetrics.sectionGap
+            }
+            items.append(DrawnText(text: OpeningWords.reviewTime, role: OverlayRoles.body, rect: CGRect(x: pad, y: y, width: inner, height: line)))
+            y += line + OverlayMetrics.labelGap
+            if !measuring { minutes.frame = CGRect(x: pad, y: y, width: inner, height: OverlayMetrics.controlHeight) }
+            y += OverlayMetrics.controlHeight + OverlayMetrics.labelGap
+            wrapped(OpeningWords.reviewNote)
+            primary.title = OpeningWords.setOff
+            primary.isOn = true
+        }
+
+        y += OverlayMetrics.sectionGap + 4
+        let buttonWidth = max(120, ceil(ink.width(of: primary.title, role: OverlayRoles.body)) + 40)
+        if !measuring {
+            primary.frame = CGRect(x: pad + inner - buttonWidth, y: y, width: buttonWidth, height: OverlayMetrics.controlHeight)
+            let skipWidth = ceil(ink.width(of: OpeningWords.skip, role: OverlayRoles.body)) + 40
+            secondary.frame = CGRect(
+                x: pad + inner - buttonWidth - OverlayMetrics.columnGap - skipWidth, y: y, width: skipWidth,
+                height: OverlayMetrics.controlHeight)
+        }
+        items.append(
+            DrawnText(
+                text: OpeningWords.page(stage), role: OverlayRoles.label,
+                rect: CGRect(x: pad, y: y, width: 80, height: OverlayMetrics.controlHeight)))
+        y += OverlayMetrics.controlHeight + pad
+        if !measuring {
+            drawn = items
+            setAccessibilityLabel([OpeningWords.levelTitle, OpeningWords.placementTitle, OpeningWords.threeTitle][[OpeningStage.level, .placement, .firstThree].firstIndex(of: stage)!])
+        }
+        return y
+    }
+}

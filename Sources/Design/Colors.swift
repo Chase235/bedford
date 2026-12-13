@@ -128,9 +128,9 @@ extension Appearance {
 
 /// Opacities of the board's tinted marks.
 public enum BoardAlpha {
-    public static let lastMove: CGFloat = 0.40
+    /// The last move's origin: its share of the theme's mark over the square's own tone.
+    public static let lastMove: CGFloat = 0.60
     public static let placed: CGFloat = 0.32
-    /// Under Increase Contrast the accent tint on the last move is stronger, so it holds on grey squares in Day.
-    public static let lastMoveIncreased: CGFloat = 0.55
+    public static let lastMoveIncreased: CGFloat = 0.80
     public static let arrow: CGFloat = 0.70
 }

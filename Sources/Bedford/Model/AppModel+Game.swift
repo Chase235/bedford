@@ -72,7 +72,7 @@ extension AppModel {
 
     func follow(_ source: any GameSource, id: String, isLocal: Bool, side: Side) {
         snapshot = nil
-        viewPly = nil
+        lookBack = LookBack()
         typedText = ""
         flipped = false
         statusNote = nil
@@ -96,7 +96,7 @@ extension AppModel {
         endWords()
         snapshot = nil
         play = nil
-        viewPly = nil
+        lookBack = LookBack()
         typedText = ""
         if held.isLocal { tried.lines[held.id] = nil }
         if case .game = surface { surface = .overview }
@@ -112,7 +112,7 @@ extension AppModel {
         snapshot = next
         statusNote = nil
         followTriedLine(next, first: first)
-        if let viewPly, viewPly >= next.moves.count { self.viewPly = nil }
+        lookBack.gameChanged(count: liveCount(next))
         if next.result != nil, next.placedMove == nil { typedText = "" }
         if first { flipped = false }
         rebuildPlay()
@@ -178,8 +178,9 @@ extension AppModel {
             return
         }
         let pending = snap.placedMove != nil && snap.positions.count >= 2
-        let count = snap.moves.count - (pending ? 1 : 0)
+        let count = liveCount(snap)
         let viewing = viewPly.flatMap { $0 < count ? $0 : nil }
+        let movedOn = viewing != nil && lookBack.hasMovedOn(count: count)
         let placed = viewing == nil ? snap.placedMove : nil
         let position: Position
         let lastMove: Move?
@@ -211,7 +212,8 @@ extension AppModel {
         }
 
         let typed = typedState(snap, viewing: viewing)
-        var status = Presenter.statusLine(snapshot: snap, typed: typed, viewing: viewing, reviewNotice: reviewNotice)
+        var status = Presenter.statusLine(
+            snapshot: snap, typed: typed, viewing: viewing, reviewNotice: reviewNotice, movedOn: movedOn)
         if let note = statusNote, viewing == nil { status = note }
         let clocks = (white: snap.whiteClock, black: snap.blackClock)
         var state = PlayState(
@@ -233,6 +235,7 @@ extension AppModel {
             result: snap.result, isAbortable: snap.isAbortable, kind: snap.kind,
             reviewNote: snap.result == nil || viewing != nil ? nil : reviewNotice
         )
+        state.hasMovedOn = movedOn
         state.statusRests = snap.isQuiet && statusNote == nil && typed.isEmpty && viewing == nil
         showTriedLine(in: &state, snap: snap, viewing: viewing)
         play = state
@@ -387,19 +390,43 @@ extension AppModel {
 
     private func stepGame(_ direction: StepDirection) {
         guard let snap = snapshot, !stepTriedLine(direction) else { return }
-        let count = snap.moves.count - (snap.placedMove != nil && snap.positions.count >= 2 ? 1 : 0)
-        let current = viewPly ?? count
-        let target: Int
+        let count = liveCount(snap)
         switch direction {
-        case .back: target = max(0, current - 1)
-        case .forward: target = min(count, current + 1)
-        case .start: target = 0
-        case .end: target = count
+        case .back: lookBack.back(count: count)
+        case .forward: lookBack.forward(count: count)
+        case .start: lookBack.toStart(count: count)
+        case .end: lookBack.goLive(count: count)
         }
-        viewPly = target >= count ? nil : target
         typedText = ""
         statusNote = nil
         rebuildPlay()
+    }
+
+    /// A click on a move in the list shows the board after it. The last move is the game as it stands.
+    public func showGame(atPly ply: Int) {
+        guard case .game = surface, let snap = snapshot, play?.tried == nil else { return }
+        lookBack.show(ply, count: liveCount(snap))
+        typedText = ""
+        statusNote = nil
+        rebuildPlay()
+    }
+
+    /// A press on a piece while an earlier move shows returns to the game as it stands, and moves nothing.
+    @discardableResult
+    public func pressedPieceLookingBack() -> Bool {
+        guard case .game = surface, let snap = snapshot, snap.result == nil, viewPly != nil else { return false }
+        _ = lookBack.press(count: liveCount(snap))
+        typedText = ""
+        statusNote = nil
+        rebuildPlay()
+        return true
+    }
+
+    var viewPly: Int? { lookBack.ply }
+
+    /// The moves played, leaving out one that is placed and not yet sent.
+    func liveCount(_ snap: GameSnapshot) -> Int {
+        snap.moves.count - (snap.placedMove != nil && snap.positions.count >= 2 ? 1 : 0)
     }
 
     public func flipBoard() {

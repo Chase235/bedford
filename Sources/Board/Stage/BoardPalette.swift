@@ -41,21 +41,19 @@ struct BoardPalette {
     /// A mark's extra width under Increase Contrast.
     var markExtra: CGFloat { increasedContrast ? Metrics.Marks.increasedContrastStroke : 0 }
 
-    func tint(_ kind: TintKind) -> (color: SRGB, alpha: CGFloat) {
-        switch kind {
-        case .placed: (pieceLight, BoardAlpha.placed)
-        case .sent: (tokens.accent, increasedContrast ? BoardAlpha.lastMoveIncreased : BoardAlpha.lastMove)
-        }
-    }
-
-    /// A marked square takes the other square's value and the tint's hue, drawn opaque, so no piece loses contrast on it.
+    /// Marks are drawn opaque, so no piece loses contrast on them. A sent move takes the theme's mark.
     func tints(for move: Move?, kind: TintKind) -> [SquareTint] {
         guard let move else { return [] }
-        let toward = kind == .sent ? tokens.accent : pieceLight
         let share = increasedContrast ? 0.75 : 0.6
         return [move.from, move.to].map { square in
             let onLight = tone(of: square) == squareLight
-            return SquareTint(square: square, color: theme.colors.tint(onLight: onLight, toward: toward, share: share), alpha: 1)
+            let color = switch kind {
+            case .sent:
+                theme.colors.lastMoveMark(onLight: onLight, landing: square == move.to, increasedContrast: increasedContrast)
+            case .placed:
+                theme.colors.tint(onLight: onLight, toward: pieceLight, share: share)
+            }
+            return SquareTint(square: square, color: color, alpha: 1)
         }
     }
 

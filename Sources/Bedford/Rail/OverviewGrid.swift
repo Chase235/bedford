@@ -7,6 +7,8 @@ struct OverviewGroup: Hashable, Sendable {
     var count: Int
     var hint: String?
     var rows = false
+    /// The figure beside the title when it counts something other than the tiles.
+    var figure: String?
 }
 
 /// A page's containers as pure arithmetic. Each container spans the page; its tiles run in as many columns of at least

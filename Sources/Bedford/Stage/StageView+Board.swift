@@ -34,6 +34,8 @@ extension StageView: BoardDelegate {
 
     public func boardDidPress(_ board: BoardView) { model.dismissNote() }
 
+    public func boardDidPressPieceLookingBack(_ board: BoardView) { model.pressedPieceLookingBack() }
+
     // MARK: Escape
 
     /// One Escape lets go of one thing, nearest first: a question the status line asks, what the board holds, typed

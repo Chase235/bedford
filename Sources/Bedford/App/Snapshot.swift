@@ -14,7 +14,8 @@ enum Snapshot {
         "review-refused", "review-pgn", "review-pgn-refused", "watch", "new-game", "palette", "settings", "settings-updates", "signed-out", "signing-in", "calm",
         "moves-hidden", "full-screen", "turned", "settings-notify", "puzzle", "chat", "opponent-gone", "opponent",
         "archive", "engine-game", "watch-shelf", "travel-half", "focus", "focus-placed", "focus-clocks", "challenge-armed", "overview-empty", "palette-closed", "puzzle-missed",
-    ] + SnapshotMoves.states + [SnapshotFilm.state]
+    ] + SnapshotMoves.states + [SnapshotFilm.state] + journeyStates
+    static let journeyStates = ["journeys", "journeys-forks", "journeys-concept", "journeys-drill", "journeys-hint", "journeys-done", "journeys-review", "journeys-level", "journeys-placement", "journeys-three", "journeys-probe", "journeys-goal", "journeys-own"]
 
     /// States that need no game in progress, so the lock opens Review and Watch.
     private static let quiet: Set<String> = ["review", "review-evaluated", "review-analysed", "review-pgn", "watch", "puzzle", "engine-game", "watch-shelf", "ask-leave", "overview-empty", "puzzle-missed", SnapshotFilm.state]
@@ -97,6 +98,8 @@ enum Snapshot {
         case "overview-watch":
             model.railView = .watch
             return true
+        case let journeys where journeys.hasPrefix("journeys"):
+            return await arrangeJourneys(journeys, model)
         case "challenge-armed":
             return SnapshotArmed.arrange(stage)
         case "overview-puzzles":
@@ -217,7 +220,7 @@ enum Snapshot {
             return await model.showEngineGameDemo()
         case SnapshotFilm.state:
             return await SnapshotFilm.arrange(model)
-        case "ask-draw", "ask-leave", "back-to-now":
+        case _ where SnapshotMoves.states.contains(state):
             return await SnapshotMoves.arrange(state, model: model, stage: stage)
         default:
             return false

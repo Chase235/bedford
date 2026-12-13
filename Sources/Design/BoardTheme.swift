@@ -43,30 +43,36 @@ public struct BoardThemeColors: Sendable, Hashable {
     public let matte: SRGB
     public let coordinates: SRGB
     public let logo: SRGB
+    /// The last move's landing square. A hue outside the board's own, at a value where both pieces clear 3 to 1.
+    public let lastMove: SRGB
 
     static let green = BoardThemeColors(
         pieceLight: SRGB(hex: 0xDCEADF), pieceDark: SRGB(hex: 0x12261F), ring: SRGB(hex: 0x8DCB52),
         markOnLight: SRGB(hex: 0x12261F), markOnDark: SRGB(hex: 0x7FA38D),
         squareLight: SRGB(hex: 0x639108), squareDark: SRGB(hex: 0x297B52),
-        matte: SRGB(hex: 0x1A1F11), coordinates: SRGB(hex: 0x88957A), logo: SRGB(hex: 0x639108))
+        matte: SRGB(hex: 0x1A1F11), coordinates: SRGB(hex: 0x88957A), logo: SRGB(hex: 0x639108),
+        lastMove: SRGB(hex: 0xA06F20))
 
     static let lime = BoardThemeColors(
         pieceLight: SRGB(hex: 0xDCEADF), pieceDark: SRGB(hex: 0x12261F), ring: SRGB(hex: 0x8DCB52),
         markOnLight: SRGB(hex: 0x12261F), markOnDark: SRGB(hex: 0x7FA38D),
         squareLight: SRGB(hex: 0x639108), squareDark: SRGB(hex: 0x297B52),
-        matte: SRGB(hex: 0x9DE409), coordinates: SRGB(hex: 0x1A1F11), logo: SRGB(hex: 0x1A1F11))
+        matte: SRGB(hex: 0x9DE409), coordinates: SRGB(hex: 0x1A1F11), logo: SRGB(hex: 0x1A1F11),
+        lastMove: SRGB(hex: 0xA06F20))
 
     static let slate = BoardThemeColors(
         pieceLight: SRGB(hex: 0xE5EAF0), pieceDark: SRGB(hex: 0x141A22), ring: SRGB(hex: 0xD2E5F5),
         markOnLight: SRGB(hex: 0x141A22), markOnDark: SRGB(hex: 0x7D8D9C),
         squareLight: SRGB(hex: 0x75828C), squareDark: SRGB(hex: 0x586D84),
-        matte: SRGB(hex: 0x1B2128), coordinates: SRGB(hex: 0x808B97), logo: SRGB(hex: 0x75828C))
+        matte: SRGB(hex: 0x1B2128), coordinates: SRGB(hex: 0x808B97), logo: SRGB(hex: 0x75828C),
+        lastMove: SRGB(hex: 0x9A7223))
 
     static let sand = BoardThemeColors(
         pieceLight: SRGB(hex: 0xF4F1E8), pieceDark: SRGB(hex: 0x101317), ring: SRGB(hex: 0xEADECA),
         markOnLight: SRGB(hex: 0x101317), markOnDark: SRGB(hex: 0x888174),
         squareLight: SRGB(hex: 0x967A51), squareDark: SRGB(hex: 0x43738D),
-        matte: SRGB(hex: 0xEEEBE3), coordinates: SRGB(hex: 0x6F6559), logo: SRGB(hex: 0x43738D))
+        matte: SRGB(hex: 0xEEEBE3), coordinates: SRGB(hex: 0x6F6559), logo: SRGB(hex: 0x43738D),
+        lastMove: SRGB(hex: 0x5C8427))
 }
 
 /// The matte's proportions, in squares: half a square wide, corners rounded by 0.35 of a square, field corners square.
@@ -75,9 +81,19 @@ public enum Matte {
     public static let radius: CGFloat = 0.35
     /// The wordmark's height in the matte, and its inset from the matte's top right corner of the field.
     public static let logoHeight: CGFloat = 0.16
+    /// On the iPhone the board runs to the screen's edges, so its matte thins to a frame and the coordinates move
+    /// inside the edge squares.
+    public static let phoneWidth: CGFloat = 0.11
 }
 
 extension BoardThemeColors {
+    /// The origin takes only a share of the mark, so the direction reads at rest.
+    public func lastMoveMark(onLight: Bool, landing: Bool, increasedContrast: Bool = false) -> SRGB {
+        guard !landing else { return lastMove }
+        let share = increasedContrast ? BoardAlpha.lastMoveIncreased : BoardAlpha.lastMove
+        return CheckInk.blend(onLight ? squareLight : squareDark, lastMove, Double(share))
+    }
+
     /// A marked square, for the last move or a placed one: its tone turned toward `color`, then set to the other
     /// square's luminance. Both squares sit inside the window where each piece clears 3 to 1, so the swap keeps every
     /// piece legible on a marked square while the square reads as changed in value and in hue.

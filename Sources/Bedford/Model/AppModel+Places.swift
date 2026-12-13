@@ -6,6 +6,7 @@ extension CommandID {
         switch self {
         case .showWatch: .watch
         case .showPuzzles: .puzzles
+        case .showJourneys: .journeys
         default: .games
         }
     }
@@ -19,8 +20,13 @@ extension AppModel {
         railView = view
         switch view {
         case .puzzles:
-            if case .puzzle = surface { return nil }
+            if case .puzzle = surface, puzzles.lesson == nil { return nil }
+            puzzles.lesson = nil
             return Task { @MainActor in _ = await openNextPuzzle() }
+        case .journeys:
+            journeys.focus = nil
+            guard surface != .overview else { return nil }
+            return Task { @MainActor in await openOverview() }
         case .games, .watch:
             guard surface != .overview else { return nil }
             return Task { @MainActor in await openOverview() }

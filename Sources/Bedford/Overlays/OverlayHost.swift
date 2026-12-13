@@ -4,7 +4,7 @@ import Design
 /// Holds the one overlay that is open. Over the window it takes no click while nothing is open. An overlay cuts in,
 /// takes focus, and on closing hands focus back to what had it and leaves on the exit spring.
 final class OverlayHost: OverlayView {
-    enum Kind: Sendable, Hashable { case newGame, palette, settings, chat, note, opponent, archive, findFamous }
+    enum Kind: Sendable, Hashable { case newGame, palette, settings, chat, note, opponent, archive, findFamous, journeysOpening }
 
     let model: AppModel
     let settings: OverlaySettings
@@ -88,6 +88,7 @@ final class OverlayHost: OverlayView {
         case .opponent: present(.opponent)
         case .findGame: present(.archive)
         case .findFamous: present(.findFamous)
+        case .journeysOpening: present(.journeysOpening)
         }
     }
 
@@ -120,6 +121,8 @@ final class OverlayHost: OverlayView {
             let finder = GameFinderCard(model: model)
             finder.onOpenGame = { [weak self] id in self?.openGame(id) }
             card = finder
+        case .journeysOpening:
+            card = JourneysOpeningCard(model: model)
         }
         card.ink = ink
         card.onClose = { [weak self] in self?.dismiss() }

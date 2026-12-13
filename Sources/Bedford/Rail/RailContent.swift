@@ -23,6 +23,7 @@ enum RailTarget: Hashable, Sendable {
 enum RailOpens: Hashable, Sendable {
     case game, review, watch, browser, none
     case puzzle
+    case journey, journeyStep, journeyReview
 }
 
 /// One row of the rail, or one caption of the overview, in the words and marks it draws.
@@ -340,6 +341,15 @@ enum RailOpen {
             // A puzzle already on the board is the one Continue names, so the row leaves it be.
             if RailBuilder.puzzleInProgress(model) { return nil }
             return Task { @MainActor in _ = await model.openNextPuzzle() }
+        case .journey:
+            let id = String(item.id.dropFirst("journey:".count))
+            return Task { @MainActor in await model.showJourneys(focus: id) }
+        case .journeyStep:
+            let parts = item.id.split(separator: ":")
+            guard parts.count == 3, let index = Int(parts[2]) else { return nil }
+            return Task { @MainActor in await model.openStep(journey: String(parts[1]), index: index) }
+        case .journeyReview:
+            return Task { @MainActor in await model.openReview() }
         case .none:
             return nil
         }

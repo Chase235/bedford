@@ -32,7 +32,9 @@ extension StageView {
         }
         shownBoardID = shown
         let actions = puzzle.actions.map {
-            StatusLineView.Action(id: $0.id, title: $0.title, isPrimary: $0 == PuzzleAction.takeBack)
+            StatusLineView.Action(
+                id: $0.id, title: $0.title,
+                isPrimary: $0 == PuzzleAction.takeBack || $0 == LessonWords.next || $0.id == "lesson.nextup")
         }
         applyStatus(StatusLineView.Content(text: puzzle.statusLine, actions: actions), delay: 0)
         armClockTimer()
@@ -45,6 +47,11 @@ extension StageView {
         case PuzzleAction.next.id: Task { await model.run(.nextPuzzle) }
         case PuzzleAction.answer.id: Task { await model.run(.puzzleAnswer) }
         case PuzzleAction.takeBack.id: Task { await model.takeBackPuzzleMove() }
+        case LessonWords.hint.id: model.lessonHint()
+        case LessonWords.back.id: Task { await model.conceptBack() }
+        case LessonWords.next.id: Task { await model.advanceLesson() }
+        case LessonWords.done.id: Task { await model.doneForToday() }
+        case "lesson.nextup": Task { await model.nextUpStep() }
         default: return false
         }
         return true

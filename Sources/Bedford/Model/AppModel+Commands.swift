@@ -24,14 +24,15 @@ extension AppModel {
         case .newGame, .palette, .settings, .toggleSound, .openFile: return true
         case .toggleRail, .toggleRecord: return !focusIsOn
         case .focus: return focusIsOn || boardIsUp
-        case .showGames, .showWatch, .showPuzzles: return true
+        case .showGames, .showWatch, .showPuzzles, .showJourneys: return true
+        case .journeysLevel: return !journeys.needsOpening
         case .readList: return canRead
         case .findGame: return isSignedIn && archive.isOn
         case .openOverview: return surface != .overview
         case .nextGame, .previousGame: return isSignedIn && list.next(after: currentGameID, reversed: id == .previousGame) != nil
         case .flipBoard: return inGame || inReplay
         case .nextBoardTheme: return surface != .overview
-        case .nextView, .previousView: return surface == .overview && railView != .puzzles
+        case .nextView, .previousView: return surface == .overview && railView != .puzzles && railView != .journeys
         case .stepBack: return inGame ? (play?.ply ?? 0) > 0 : inReplay && (replay?.ply ?? 0) > 0
         case .stepToStart: return inGame ? (play?.ply ?? 0) > 0 : inReplay && (replay?.ply ?? 0) > 0
         case .stepForward, .stepToEnd:
@@ -131,7 +132,8 @@ extension AppModel {
         case .aboutOpponent: viewRequest = .opponent
         case .findGame: viewRequest = .findGame
         case .keepGame, .findFamousGame, .copyGame: await runShelf(id)
-        case .showGames, .showWatch, .showPuzzles: await showPlace(id.place)?.value
+        case .showGames, .showWatch, .showPuzzles, .showJourneys: await showPlace(id.place)?.value
+        case .journeysLevel: await changeJourneysLevel()
         }
     }
 

@@ -240,7 +240,7 @@ extension StageView {
                 ])
         }
         if play.isViewingEarlier, play.result == nil {
-            return StatusLineView.Content(text: play.statusLine, actions: [.init(id: "back.now", title: "Back to now")])
+            return StatusLineView.Content(text: play.statusLine, actions: [.init(id: "back.now", title: "Back to now", isPrimary: play.hasMovedOn)])
         }
         let isResult = play.result.map { $0.statusLine == play.statusLine } ?? false
         let shown = play.actions.filter { Self.statusKinds.contains($0.kind) }
@@ -322,11 +322,11 @@ extension StageView {
     ) -> Bool {
         defer {
             shownBoardID = id
-            seenPlies[gameID] = max(seenPlies[gameID] ?? 0, plyCount)
+            if !isLocal, !new.viewingEarlier { model.seen.drew(plyCount, in: gameID) }
         }
         guard shownBoardID == id else {
             focusPending = true
-            if let earlier = unseen(new, plyCount: plyCount, seen: seenPlies[gameID], isLocal: isLocal, moves: moves) {
+            if let earlier = unseen(new, plyCount: plyCount, seen: model.seen[gameID], isLocal: isLocal, moves: moves) {
                 boardView.setModel(earlier.before, animated: false)
                 boardView.showUnseenMove(earlier.move, resulting: new)
                 return true
@@ -334,12 +334,23 @@ extension StageView {
             boardView.setModel(new, animated: false)
             return false
         }
+        if let target = boardView.unseenTarget, target.position.key == new.position.key {
+            boardView.unseenTarget = new
+            return false
+        }
         switch BoardChange.between(boardView.model, new) {
         case .arriving(let move):
             boardView.playArrivingMove(move, resulting: new)
             return true
         case .update:
-            boardView.setModel(new, animated: !new.viewingEarlier && !boardView.model.viewingEarlier && model.play?.tried?.stepped != true)
+            let stepped = new.viewingEarlier || boardView.model.viewingEarlier
+            if model.play?.tried?.stepped == true {
+                boardView.setModel(new, animated: false)
+            } else if stepped {
+                boardView.stepModel(new)
+            } else {
+                boardView.setModel(new, animated: true)
+            }
             return false
         }
     }

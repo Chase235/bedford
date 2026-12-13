@@ -48,6 +48,9 @@ public struct PuzzleSet: Sendable {
         let fen: String
         let moves: String
         let themes: String
+
+        /// The Lichess theme names this puzzle carries.
+        public var themeList: [String] { themes.split(separator: " ").map(String.init) }
     }
 
     public let entries: [Entry]
@@ -101,6 +104,23 @@ public enum PuzzleStep: Sendable, Hashable {
     case ignored
 }
 
+/// Judges a puzzle with no fixed line, such as an endgame played out against a table: any move that keeps the
+/// result is right, and the judge picks the reply.
+public protocol PuzzleOracle: Sendable {
+    /// What the solver's move does. `ply` is how many moves are on the board before it.
+    func judge(_ move: Move, in position: Position, ply: Int) -> OracleVerdict
+    /// The best move for the side to move, for showing the answer.
+    func best(in position: Position) -> Move?
+}
+
+public enum OracleVerdict: Sendable, Hashable {
+    case wrong
+    /// The move meets the goal.
+    case met
+    /// The move keeps the result, and this is the answer to it.
+    case reply(Move)
+}
+
 /// One puzzle being solved. It needs no permit: it holds only what the bundled puzzle holds.
 public struct PuzzleRun: Sendable {
     public enum Phase: Sendable, Hashable {
@@ -115,9 +135,12 @@ public struct PuzzleRun: Sendable {
     public private(set) var firstResult: Bool?
     private var line: [RecordedMove]
     private var reached: [Position]
+    /// Set for a puzzle with no fixed line. The stored line then only supplies the opening move.
+    public let oracle: (any PuzzleOracle)?
 
-    public init(puzzle: Puzzle) {
+    public init(puzzle: Puzzle, oracle: (any PuzzleOracle)? = nil) {
         self.puzzle = puzzle
+        self.oracle = oracle
         line = [puzzle.record.moves[0]]
         reached = Array(puzzle.record.positions.prefix(2))
     }
@@ -133,6 +156,7 @@ public struct PuzzleRun: Sendable {
     /// The solver's move. The line's own move is right, and so is any checkmate.
     public mutating func play(_ move: Move) -> PuzzleStep {
         guard phase == .solving, let position = reached.last, let after = position.applying(move) else { return .ignored }
+        if let oracle { return play(move, position: position, after: after, oracle: oracle) }
         let stored = puzzle.record.moves
         let mates = after.isCheckmate
         guard mates || stored[line.count].move == move else {
@@ -153,10 +177,42 @@ public struct PuzzleRun: Sendable {
         return .right(reply: reply)
     }
 
+    private mutating func play(_ move: Move, position: Position, after: Position, oracle: any PuzzleOracle) -> PuzzleStep {
+        let verdict = oracle.judge(move, in: position, ply: line.count)
+        if verdict == .wrong {
+            misses += 1
+            if firstResult == nil { firstResult = false }
+            return .wrong
+        }
+        line.append(RecordedMove(move: move, san: position.san(for: move)))
+        reached.append(after)
+        guard case .reply(let answer) = verdict, let next = after.applying(answer) else {
+            phase = .solved
+            if firstResult == nil { firstResult = true }
+            return .solved
+        }
+        let reply = RecordedMove(move: answer, san: after.san(for: answer))
+        line.append(reply)
+        reached.append(next)
+        return .right(reply: reply)
+    }
+
     /// Puts the whole line on the board and counts the puzzle as failed.
     public mutating func showAnswer() {
         guard phase == .solving else { return }
         if firstResult == nil { firstResult = false }
+        if let oracle {
+            while line.count < 120, let position = reached.last, let move = oracle.best(in: position), let after = position.applying(move) {
+                let verdict = oracle.judge(move, in: position, ply: line.count)
+                line.append(RecordedMove(move: move, san: position.san(for: move)))
+                reached.append(after)
+                guard case .reply(let answer) = verdict, let next = after.applying(answer) else { break }
+                line.append(RecordedMove(move: answer, san: after.san(for: answer)))
+                reached.append(next)
+            }
+            phase = .shown
+            return
+        }
         line = puzzle.record.moves
         reached = puzzle.record.positions
         phase = .shown

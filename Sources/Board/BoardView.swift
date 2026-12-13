@@ -160,6 +160,9 @@ public final class BoardView: NSView {
     public internal(set) var displayLinkStarts = 0
     public internal(set) var framesStepped = 0
     public internal(set) var contactCount = 0
+    public internal(set) var unseenCount = 0
+    /// The position an unseen move lands on, while the board holds the one before it.
+    public var unseenTarget: BoardModel?
     var accessibilityObserver: (any NSObjectProtocol)?
     var legalLabelled: Set<Square> = []
     public internal(set) var lastAnnouncement: String?
@@ -388,7 +391,7 @@ public final class BoardView: NSView {
 
     /// Makes the nodes match `target`. Held nodes keep the hand's position. Under `animated` a piece that has to
     /// change square goes on `home`, and a piece with no square left exits.
-    func syncPieces(to target: [Square: Piece], animated: Bool) {
+    func syncPieces(to target: [Square: Piece], animated: Bool, spec: SpringSpec = .home) {
         var open: [Square: Piece] = [:]
         for (square, piece) in target {
             if let node = nodes[square], node.kind == piece.kind, node.side == piece.side { continue }
@@ -418,7 +421,7 @@ public final class BoardView: NSView {
             if node.held { continue }
             if animated {
                 node.lift.target = 0
-                travel(node, to: foot(best.key), spec: .home)
+                travel(node, to: foot(best.key), spec: spec)
             } else {
                 node.cutTo(foot(best.key))
                 node.lift.cut(to: 0)
@@ -439,7 +442,13 @@ public final class BoardView: NSView {
 
     // MARK: The model
 
-    public func setModel(_ new: BoardModel, animated: Bool) {
+    public func setModel(_ new: BoardModel, animated: Bool) { apply(new, animated: animated, glide: nil) }
+
+    /// Another position of the same game, shown by a step or a click in the moves: the pieces glide on `arrive` and
+    /// everything else cuts. Under Reduce Motion the pieces cut too.
+    public func stepModel(_ new: BoardModel) { apply(new, animated: false, glide: reduceMotion ? nil : .arrive) }
+
+    private func apply(_ new: BoardModel, animated: Bool, glide: SpringSpec?) {
         settleInFlight()
         let old = model
         model = new
@@ -457,7 +466,7 @@ public final class BoardView: NSView {
         }
         if stashedPlaced != nil, press == nil { stashedPlaced = nil }
         beforeTriedSide = nil
-        syncPieces(to: effectivePieces(new), animated: animated)
+        syncPieces(to: effectivePieces(new), animated: animated || glide != nil, spec: glide ?? .home)
         let landedSent = sent?.landed == true ? sent?.move : nil
         let previousPlates = shown.plates
         shown = Shown(new)

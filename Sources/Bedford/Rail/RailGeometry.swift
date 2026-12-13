@@ -15,8 +15,8 @@ enum MovesRule {
     static let accountLine: CGFloat = RailMetrics.footPad * 2 + RailMetrics.footLine
     /// From the card's top edge to the top of the list.
     static let listTop: CGFloat =
-        RailMetrics.padding + RailMetrics.actionRow + 2 * RailMetrics.routesGap + 3 * RailMetrics.routeRow
-        + 2 * RailMetrics.routeGap + RailMetrics.activeHeader
+        RailMetrics.padding + RailMetrics.actionRow + 2 * RailMetrics.routesGap + 4 * RailMetrics.routeRow
+        + 3 * RailMetrics.routeGap + RailMetrics.activeHeader
     /// The shortest card whose span reaches `leastSpan`. The window's smallest height comes from it, so no window a
     /// player can make is too short for Moves.
     static let leastCardHeight: CGFloat = listTop + leastSpan + accountLine + Metrics.Plate.height.rounded(.up)
@@ -57,11 +57,12 @@ struct RailGeometry {
 
     var size: CGSize
     var newGame: CGRect
-    /// The three routes, in the order Games, Puzzles, Watch.
+    /// The four routes, in the order Games, Puzzles, Journeys, Watch.
     var switchFrame: CGRect
     var gamesSegment: CGRect
     var watchSegment: CGRect
     var puzzlesSegment: CGRect
+    var journeysSegment: CGRect
     var routesRule: CGRect
     var activeHeader: CGRect
     var clip: CGRect
@@ -108,7 +109,8 @@ struct RailGeometry {
         gamesSegment = CGRect(
             x: RailMetrics.rowInset, y: newGame.maxY + RailMetrics.routesGap, width: rowWidth, height: RailMetrics.routeRow)
         puzzlesSegment = gamesSegment.offsetBy(dx: 0, dy: pitch)
-        watchSegment = gamesSegment.offsetBy(dx: 0, dy: 2 * pitch)
+        journeysSegment = gamesSegment.offsetBy(dx: 0, dy: 2 * pitch)
+        watchSegment = gamesSegment.offsetBy(dx: 0, dy: 3 * pitch)
         switchFrame = gamesSegment.union(watchSegment)
         routesRule = CGRect(x: RailMetrics.rowInset, y: switchFrame.maxY + RailMetrics.routesGap / 2, width: rowWidth, height: RailMetrics.hairline)
         activeHeader = CGRect(

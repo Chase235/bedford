@@ -1,0 +1,4 @@
+Fathom, the Syzygy tablebase probing code by Ronald de Man, basil00 and Jon Dart, from
+https://github.com/jdart1/Fathom (master, fetched 2026-12-12), under the MIT licence in LICENSE.
+
+Bedford's one change: tbprobe.c and tbprobe.h add tb_probe_dtz_impl, which exposes the existing probe_dtz.

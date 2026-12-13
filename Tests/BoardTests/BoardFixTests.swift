@@ -223,7 +223,7 @@ struct PromotionTests {
         #expect(h.view.promotion == nil && h.made.isEmpty)
         #expect(h.escapes == 0)
         #expect(near(h.node("a7")?.py.x, h.foot("a7").y))
-        #expect(h.view.contactCount == 0)
+        #expect(h.view.contactCount == 0, "\(h.view.contactCount) \(h.view.shown.lastMove as Any)")
     }
 
     @Test("A dragged promotion lands as a dragged move with its haptic, and a click promotion has none")
@@ -432,6 +432,41 @@ struct ArrivalTests {
         let tints = h.view.markSpec().tints
         #expect(tints.count == 2 && tints.allSatisfy { $0.alpha == 1 && $0.color != h.view.boardPalette.tone(of: $0.square) })
         #expect(h.node("e5") != nil)
+    }
+
+    @Test("An update during the beat replaces the target, and the move still lands once, after the beat")
+    func unseenRetargeted() {
+        let h = Harness(fen: blackToMove)
+        var next = h.view.model
+        let move = Move(uci: "e7e5")!
+        next.position = next.position.applying(move)!
+        next.lastMove = move
+        h.view.showUnseenMove(move, resulting: next)
+        h.run(Motion.unseenBeat / 2)
+        var later = next
+        later.movableSide = nil
+        h.view.unseenTarget = later
+        #expect(h.node("e7") != nil && !h.view.needsFrames)
+        h.run(2)
+        #expect(h.view.contactCount == 1 && h.view.unseenTarget == nil && h.view.model == later)
+    }
+
+    @Test("Under Reduce Motion an unseen move travels nowhere, and its marks fade in once")
+    func unseenReduced() {
+        let h = Harness(fen: blackToMove, reduce: true)
+        var next = h.view.model
+        let move = Move(uci: "e7e5")!
+        next.position = next.position.applying(move)!
+        next.lastMove = move
+        h.view.showUnseenMove(move, resulting: next)
+        #expect(h.node("e5") != nil && h.node("e7") == nil)
+        #expect(h.view.markSpec().tints.count == 2)
+        #expect(h.view.stage.tintsLayer.opacity == 0)
+        h.run(Motion.unseenFade / 2)
+        #expect(h.view.stage.tintsLayer.opacity > 0 && h.view.stage.tintsLayer.opacity < 1)
+        h.run(Motion.unseenFade)
+        #expect(h.view.stage.tintsLayer.opacity == 1 && h.view.isAtRest)
+        #expect(h.view.lastAnnouncement == "Pawn to e5. Your move.")
     }
 }
 

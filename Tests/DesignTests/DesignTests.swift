@@ -71,7 +71,7 @@ import Testing
 
 @Suite struct BoardAlphaTests {
     @Test func marksReadOnBothSquareTones() {
-        #expect(BoardAlpha.lastMove == 0.40)
+        #expect(BoardAlpha.lastMove == 0.60)
         #expect(BoardAlpha.placed == 0.32)
         #expect(BoardAlpha.arrow == 0.70)
         #expect(BoardAlpha.lastMoveIncreased > BoardAlpha.lastMove)

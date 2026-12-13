@@ -102,7 +102,8 @@ public final class StageMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         m.addItem(commandItem(.openOverview))
         m.addItem(commandItem(.nextView))
         m.addItem(commandItem(.previousView))
-        for id in [CommandID.showGames, .showWatch, .showPuzzles] { m.addItem(commandItem(id)) }
+        for id in [CommandID.showGames, .showPuzzles, .showJourneys, .showWatch] { m.addItem(commandItem(id)) }
+        m.addItem(commandItem(.journeysLevel))
         m.addItem(commandItem(.palette))
         m.addItem(commandItem(.toggleSound))
         m.addItem(.separator())

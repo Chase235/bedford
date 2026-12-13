@@ -172,9 +172,9 @@ struct BoardPlaceTests {
         unchanged()
     }
 
-    @Test("The tint and arrow opacities are the spec's 40, 32 and 70 percent")
+    @Test("The origin's share of the mark, the placed tint and the arrow are 60, 32 and 70 percent")
     func alphas() {
-        #expect(BoardAlpha.lastMove == 0.40)
+        #expect(BoardAlpha.lastMove == 0.60)
         #expect(BoardAlpha.placed == 0.32)
         #expect(BoardAlpha.arrow == 0.70)
     }

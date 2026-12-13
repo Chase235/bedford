@@ -32,7 +32,7 @@ public enum Surface: Sendable, Hashable {
 
 /// The rail's three views.
 public enum RailView: Sendable, Hashable {
-    case games, watch, puzzles
+    case games, watch, puzzles, journeys
 }
 
 public enum WindowMode: Sendable, Hashable {
@@ -71,6 +71,7 @@ public struct ListStatus: Sendable, Hashable {
 public enum ViewRequest: Sendable, Hashable {
     case newGame, palette, settings
     case chat, note, opponent, findGame, findFamous
+    case journeysOpening
 }
 
 public enum ReadTrigger: Sendable, Hashable {
@@ -120,6 +121,7 @@ public final class AppModel {
     public internal(set) var play: PlayState?
     public internal(set) var replay: ReplayState?
     public let puzzles = PuzzleDesk()
+    public let journeys = JourneyDesk()
     public internal(set) var library: [LibraryRow] = []
     /// Why the library is closed, or nil when the lock would grant a viewing permit. A library position is drawn only
     /// when this is nil, so a game in progress never sees a finished position beside it.
@@ -138,6 +140,7 @@ public final class AppModel {
     public internal(set) var railIsHidden = false
     public internal(set) var recordIsHidden = false
     @ObservationIgnored let defaults: UserDefaults?
+    @ObservationIgnored let seen: SeenPlies
     static let sidebarHiddenKey = "bedford.sidebarHidden"
     static let movesHiddenKey = "bedford.movesHidden"
     public internal(set) var windowIsVisible = false
@@ -158,7 +161,7 @@ public final class AppModel {
 
     @ObservationIgnored var open: OpenGame?
     @ObservationIgnored var snapshot: GameSnapshot?
-    @ObservationIgnored var viewPly: Int?
+    @ObservationIgnored var lookBack = LookBack()
     @ObservationIgnored var typedText = ""
     @ObservationIgnored var flipped = false
     @ObservationIgnored var statusNote: String?
@@ -216,6 +219,7 @@ public final class AppModel {
         kept: (any KeptStore)? = nil
     ) {
         self.defaults = defaults
+        seen = SeenPlies(defaults: defaults)
         keptStore = kept
         self.client = client
         self.lock = lock
@@ -228,6 +232,7 @@ public final class AppModel {
         recordIsHidden = defaults?.bool(forKey: Self.movesHiddenKey) ?? false
         loadBoardThemes()
         puzzles.load(defaults)
+        journeys.load(defaults)
         words.chatIsOn = !(defaults?.bool(forKey: Self.chatOffKey) ?? false)
         readSwitches()
     }
@@ -308,6 +313,8 @@ public final class AppModel {
             username = account.username
             playingCountHint = account.count?.playing ?? 0
             session = .signedIn(name: account.username)
+            journeys.lichessPuzzles = account.perfs?["puzzle"]
+            journeys.lichessPuzzles = account.perfs?["puzzle"]
             await afterSignIn()
         } catch LichessError.notSignedIn {
             session = .signedOut(notice: nil)
@@ -558,6 +565,7 @@ public final class AppModel {
             planNotices(before: list.games, after: games, trigger: trigger)
             let known = Set(list.rows.map(\.id))
             list.apply(read: games, rebuild: trigger.rebuildsOrder)
+            if games.count < 50, snapshot.list.unreadable == 0 { seen.keep(only: Set(games.map(\.id))) }
             claimPendingTheme(newIDs: list.rows.filter { $0.kind == .game && !known.contains($0.id) }.map(\.id))
             applyListClock()
             listStatus = ListStatus(lastRead: learned, failure: nil, isTruncated: games.count >= 50)
@@ -577,7 +585,10 @@ public final class AppModel {
     func readFinished() async {
         guard canRead, !username.isEmpty else { return }
         do {
-            list.setFinished(try await client.finishedGames(max: 10), me: username)
+            let finished = try await client.finishedGames(max: 10)
+            list.setFinished(finished, me: username)
+            let me = username
+            Task { await journeys.scan(finished, me: me) }
         } catch LichessError.unauthorized {
             await endSession(notice: Words.failure(LichessError.unauthorized))
         } catch {

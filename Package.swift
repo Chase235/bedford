@@ -9,7 +9,7 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v18)],
     products: [
         .executable(name: "Bedford", targets: ["Bedford"]),
-        .library(name: "BedfordCore", targets: ["Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Telemetry"]),
+        .library(name: "BedfordCore", targets: ["Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Journeys", "Telemetry"]),
     ],
     dependencies: [
         .package(url: "https://github.com/PostHog/posthog-ios.git", from: "3.59.3"),
@@ -24,11 +24,13 @@ let package = Package(
         .target(name: "Game", dependencies: ["Rules", "Lichess", "FairPlay"]),
         .target(name: "Review", dependencies: ["Rules", "FairPlay"], resources: [.copy("Resources/Library"), .copy("Resources/Puzzles"), .copy("Resources/Openings")]),
         .target(name: "Board", dependencies: ["Rules", "Design"]),
+        .target(name: "Fathom", path: "Vendor/Fathom/Sources", exclude: ["tbchess.c"]),
+        .target(name: "Journeys", dependencies: ["Review", "Rules", "Fathom"], resources: [.copy("Resources/Puzzles"), .copy("Resources/Tables")]),
         .target(name: "Telemetry", dependencies: ["Game", .product(name: "PostHog", package: "posthog-ios")]),
         .target(
             name: "BedfordApp",
             dependencies: [
-                "Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Board", "Telemetry",
+                "Rules", "Design", "FairPlay", "Lichess", "Game", "Review", "Board", "Journeys", "Telemetry",
                 .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources/Bedford",
@@ -43,6 +45,7 @@ let package = Package(
         .testTarget(name: "GameTests", dependencies: ["Game", "Rules", "Lichess", "FairPlay"], exclude: ["Fixtures"]),
         .testTarget(name: "ReviewTests", dependencies: ["Review", "FairPlay", "Rules"]),
         .testTarget(name: "BoardTests", dependencies: ["Board", "Rules"]),
+        .testTarget(name: "JourneysTests", dependencies: ["Journeys", "Review", "Rules", "Fathom"]),
         .testTarget(
             name: "BedfordTests",
             dependencies: ["BedfordApp", "Rules", "Lichess", "Game", "FairPlay", "Review", "Board"],

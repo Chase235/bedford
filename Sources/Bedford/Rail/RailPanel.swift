@@ -49,7 +49,8 @@ public final class RailPanel: NSView {
     private let gamesTitle = TextLayer()
     private let watchTitle = TextLayer()
     private let puzzlesTitle = TextLayer()
-    private let routeIcons = [IconLayer(), IconLayer(), IconLayer()]
+    private let journeysTitle = TextLayer()
+    private let routeIcons = [IconLayer(), IconLayer(), IconLayer(), IconLayer()]
     private let gamesCount = TextLayer()
     private let watchClosedMark = TextLayer()
     private let routesRule = QuietLayer()
@@ -246,7 +247,7 @@ public final class RailPanel: NSView {
         clip.addSublayer(thumb)
         body.addSublayer(ring)
         for layer in [
-            card, newGameLayer, hoverPlate, currentSegment, gamesTitle, watchTitle, puzzlesTitle, gamesCount, watchClosedMark, routesRule, activeLabel,
+            card, newGameLayer, hoverPlate, currentSegment, gamesTitle, watchTitle, puzzlesTitle, journeysTitle, gamesCount, watchClosedMark, routesRule, activeLabel,
             activeCount, clip, movesDivider, movesLayer, footDivider, footMark, footName, gear, plate,
         ] as [CALayer] { root.addSublayer(layer) }
         for icon in routeIcons { root.addSublayer(icon) }
@@ -303,6 +304,7 @@ public final class RailPanel: NSView {
         let routes: [(RailView, String, Icon, CGRect, TextLayer)] = [
             (.games, "Games", .checkerboard, geometry.gamesSegment, gamesTitle),
             (.puzzles, "Puzzles", .puzzlePiece, geometry.puzzlesSegment, puzzlesTitle),
+            (.journeys, "Journeys", .path, geometry.journeysSegment, journeysTitle),
             (.watch, "Watch", .playCircle, geometry.watchSegment, watchTitle),
         ]
         currentSegment.backgroundColor = palette[.surfaceRaised]
@@ -326,7 +328,7 @@ public final class RailPanel: NSView {
         let watchClosed = model.libraryRefusal != nil && model.isSignedIn
         if watchClosed {
             watchTitle.set("Watch", font: RailFonts.name, color: palette[.textFaint], scale: scale)
-            routeIcons[2].set(.playCircle, size: 18, color: palette[.textFaint])
+            routeIcons[3].set(.playCircle, size: 18, color: palette[.textFaint])
         }
         watchClosedMark.isHidden = !watchClosed
         if watchClosed {
@@ -498,6 +500,7 @@ public final class RailPanel: NSView {
         wanted.append((.segment(.games), geometry.gamesSegment, false, "Games", .radioButton))
         wanted.append((.segment(.watch), geometry.watchSegment, false, "Watch", .radioButton))
         wanted.append((.segment(.puzzles), geometry.puzzlesSegment, false, "Puzzles", .radioButton))
+        wanted.append((.segment(.journeys), geometry.journeysSegment, false, "Journeys", .radioButton))
         if let line = geometry.movesLine { wanted.append((.moves, line, false, "Moves", .button)) }
         for entry in geometry.entries {
             let local = entry.frame.offsetBy(dx: 0, dy: -scroll)
@@ -534,6 +537,7 @@ public final class RailPanel: NSView {
                 case .games: .showGames
                 case .watch: .showWatch
                 case .puzzles: .showPuzzles
+                case .journeys: .showJourneys
                 }
                 let help = RailHelp.words(id, title: label)
                 if view.toolTip != help { view.toolTip = help }
@@ -635,6 +639,7 @@ public final class RailPanel: NSView {
         if geometry.gamesSegment.insetBy(dx: -2, dy: -3).contains(point) { return .segment(.games) }
         if geometry.watchSegment.insetBy(dx: -2, dy: -3).contains(point) { return .segment(.watch) }
         if geometry.puzzlesSegment.insetBy(dx: -2, dy: -3).contains(point) { return .segment(.puzzles) }
+        if geometry.journeysSegment.insetBy(dx: -2, dy: -3).contains(point) { return .segment(.journeys) }
         if geometry.movesLine?.contains(point) == true { return .moves }
         guard geometry.clip.contains(point) else { return nil }
         let local = CGPoint(x: point.x, y: point.y - geometry.clip.minY + scroll)

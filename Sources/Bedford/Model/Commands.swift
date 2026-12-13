@@ -60,7 +60,8 @@ public enum CommandID: String, Sendable, Hashable, CaseIterable {
     case findGame
     case analyseGame, nextMarked, previousMarked
     case keepGame, findFamousGame, copyGame
-    case showGames, showWatch, showPuzzles
+    case showGames, showWatch, showPuzzles, showJourneys
+    case journeysLevel
 }
 
 /// One command, for the menus and the palette to read. `perform` runs it through `AppModel.run`.
@@ -134,6 +135,8 @@ extension CommandID {
         case .showGames: "Show Games"
         case .showWatch: "Show Watch"
         case .showPuzzles: "Show Puzzles"
+        case .showJourneys: "Show Journeys"
+        case .journeysLevel: OpeningWords.levelTitle
         }
     }
 
@@ -190,6 +193,8 @@ extension CommandID {
         case .showGames: Shortcut("1", [.command, .option])
         case .showWatch: Shortcut("2", [.command, .option])
         case .showPuzzles: Shortcut("3", [.command, .option])
+        case .showJourneys: Shortcut("4", [.command, .option])
+        case .journeysLevel: nil
         }
     }
 

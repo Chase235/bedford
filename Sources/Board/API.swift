@@ -91,6 +91,8 @@ public protocol BoardDelegate: AnyObject {
     func boardDidRefuseMove(_ board: BoardView)
     /// The pointer went down, or Space was pressed, on the board.
     func boardDidPress(_ board: BoardView)
+    /// The pointer went down on a piece while the board shows an earlier move. The board moves nothing.
+    func boardDidPressPieceLookingBack(_ board: BoardView)
 }
 
 extension BoardDelegate {
@@ -98,4 +100,5 @@ extension BoardDelegate {
     public func boardDidClearPremove(_ board: BoardView) {}
     public func boardDidRefuseMove(_ board: BoardView) {}
     public func boardDidPress(_ board: BoardView) {}
+    public func boardDidPressPieceLookingBack(_ board: BoardView) {}
 }

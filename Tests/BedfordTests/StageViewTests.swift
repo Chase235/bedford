@@ -85,15 +85,31 @@ struct StageViewTests {
     @Test("A game opened with an unseen move plays that one move, once")
     func unseen() async throws {
         let rig = await StageRig(open: "dm1lowtm")
-        #expect(rig.stage.lastSyncPlayedMove)
+        #expect(rig.stage.boardView.unseenCount == 1)
         rig.stage.sync()
-        #expect(!rig.stage.lastSyncPlayedMove)
+        #expect(!rig.stage.lastSyncPlayedMove && rig.stage.boardView.unseenCount == 1)
+        #expect(rig.model.seen["dm1lowtm"] == rig.model.play?.plyCount)
         await rig.model.openOverview()
         rig.stage.sync()
         _ = await rig.model.openGame(id: "dm1lowtm")
         _ = await eventually { rig.model.play != nil }
         rig.stage.sync()
-        #expect(!rig.stage.lastSyncPlayedMove)
+        #expect(!rig.stage.lastSyncPlayedMove && rig.stage.boardView.unseenCount == 1)
+    }
+
+    @Test("A ply is recorded as seen only while the game as it stands is shown")
+    func seenOnlyAtNow() async throws {
+        let rig = await StageRig(open: "dm0rapid")
+        let stage = rig.stage
+        #expect(stage.handle(key: 123, flags: [], characters: nil, isRepeat: false, down: true))
+        #expect(await eventually { rig.model.play?.isViewingEarlier == true })
+        rig.model.seen.keep(only: [])
+        stage.sync()
+        #expect(rig.model.seen["dm0rapid"] == nil)
+        #expect(stage.handle(key: 125, flags: [], characters: nil, isRepeat: false, down: true))
+        #expect(await eventually { rig.model.play?.isViewingEarlier == false })
+        stage.sync()
+        #expect(rig.model.seen["dm0rapid"] == rig.model.play?.plyCount)
     }
 
     @Test("Only the opponent's move arrives as a move")

@@ -84,7 +84,6 @@ enum MiniBoard {
                 data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
-        let tokens = key.appearance.colors
         let colors = key.theme.colors
         let light = colors.squareLight
         let radius = CGFloat(6 * key.scale)
@@ -100,7 +99,9 @@ enum MiniBoard {
                 let rank = key.side == .white ? 7 - row : row
                 guard let square = Square(file: file, rank: rank) else { continue }
                 var tone = (file + rank) % 2 == 0 ? colors.squareDark : light
-                if tinted.contains(square) { tone = colors.tint(onLight: tone == light, toward: tokens.accent, share: 0.6) }
+                if tinted.contains(square) {
+                    tone = colors.lastMoveMark(onLight: tone == light, landing: square == key.lastMove?.to)
+                }
                 // Core Graphics counts y up, so the top row is the last one drawn from the bottom.
                 let rect = CGRect(x: column * pixels, y: (7 - row) * pixels, width: pixels, height: pixels)
                 context.setFillColor(tone.cgColor())

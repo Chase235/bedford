@@ -96,7 +96,7 @@ extension AppModel {
             let all = WatchChip.allCases
             let index = min(max(0, (all.firstIndex(of: watchChip) ?? 0) + by), all.count - 1)
             watchChip = all[index]
-        case .puzzles:
+        case .puzzles, .journeys:
             break
         }
     }

@@ -54,7 +54,7 @@ final class PageHeaderView: NSView {
         switch model.railView {
         case .games: if GamesChip.allCases.indices.contains(index) { model.gamesChip = GamesChip.allCases[index] }
         case .watch: if WatchChip.allCases.indices.contains(index) { model.watchChip = WatchChip.allCases[index] }
-        case .puzzles: break
+        case .puzzles, .journeys: break
         }
     }
 
@@ -65,13 +65,14 @@ final class PageHeaderView: NSView {
             case .games: "Games"
             case .watch: "Watch"
             case .puzzles: "Puzzles"
+            case .journeys: model.journeys.focus.flatMap { JourneyDesk.journey($0)?.name } ?? "Journeys"
             }
         case .game(let id), .review(let id):
             model.opponentName ?? model.rows.first { $0.id == id }?.opponent ?? "Game"
         case .watch(let id):
             model.library.first { $0.id == id }.map { RailBuilder.surnames($0.title) } ?? "Watch"
         case .puzzle:
-            "Puzzles"
+            model.lessonTitle ?? "Puzzles"
         }
     }
 
@@ -80,6 +81,8 @@ final class PageHeaderView: NSView {
         case .game: model.gameTerms
         case .review(let id): model.rows.first { $0.id == id }?.words
         case .watch(let id): model.library.first { $0.id == id }?.year.map(String.init)
+        case .puzzle: model.lessonMeta
+        case .overview: model.journeysMeta
         default: nil
         }
     }
@@ -113,7 +116,7 @@ final class PageHeaderView: NSView {
                 case .allGames: ChipBar.Chip(title: chip.title, count: String(model.library.count))
                 }
             }
-        case .puzzles:
+        case .puzzles, .journeys:
             return []
         }
     }
@@ -139,7 +142,7 @@ final class PageHeaderView: NSView {
         switch model.railView {
         case .games: chips.selected = GamesChip.allCases.firstIndex(of: model.gamesChip) ?? 0
         case .watch: chips.selected = WatchChip.allCases.firstIndex(of: model.watchChip) ?? 0
-        case .puzzles: break
+        case .puzzles, .journeys: break
         }
         swatches.isHidden = !showsBoard
         turn.isHidden = !showsBoard
