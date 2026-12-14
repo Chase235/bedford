@@ -54,23 +54,26 @@ public enum HintWords {
         }
     }
 
-    /// The task above the board: mate in so many, the biggest piece the line wins, or the plain ask.
-    public static func mission(_ puzzle: Puzzle) -> String {
+    /// The task above the board. Inside a step it names the step's idea, so a fork drill asks for the fork even when
+    /// the fork ends in mate. With no theme, as in placement and review, it names only the side: the prize is the
+    /// thing being tested.
+    public static func mission(_ puzzle: Puzzle, theme: String?) -> String {
         let side = puzzle.solver == .white ? "White" : "Black"
-        let record = puzzle.record
-        if record.positions.last?.isCheckmate == true {
-            return "\(side) to move. Mate in \((record.moves.count) / 2)."
+        guard let theme, let idea = ask(theme) else { return "\(side) to move. Take what the position gives." }
+        return "\(side) to move. Find \(idea)."
+    }
+
+    /// What a step asks for, by its theme. Endgame themes name the aim, since "the rook endgame" is already on the board.
+    static func ask(_ theme: String) -> String? {
+        switch theme {
+        case "mateIn1": return "mate in one"
+        case "mateIn2": return "mate in two"
+        case "rookEndgame", "pawnEndgame", "endgame": return "the winning plan"
+        case "promotion", "advancedPawn": return "the road to a new queen"
+        default:
+            guard let name = ThemeNames.inSentence(theme) else { return nil }
+            return name.contains("’s") || name.contains("'s") ? name : "the " + name
         }
-        var best: PieceKind?
-        for ply in stride(from: 1, to: record.moves.count, by: 2) {
-            let before = record.positions[ply]
-            guard let taken = before.capturedSquare(for: record.moves[ply].move), let piece = before.pieces[taken],
-                piece.kind != .pawn, Board.value(piece.kind) > best.map(Board.value) ?? 0
-            else { continue }
-            best = piece.kind
-        }
-        if let best { return "\(side) to move. The \(best.rawValue) is yours for the taking." }
-        return "Find the best move for \(side)."
     }
 
     /// The fact that best says why the line works: the tactic first, the plain check last.

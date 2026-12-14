@@ -88,8 +88,7 @@ extension Snapshot {
             desk.draft.choose(.club)
         case "journeys-placement":
             desk.lichessPuzzles = try? JSONDecoder().decode(PerfStat.self, from: Data(#"{"games":412,"rating":1720}"#.utf8))
-            desk.draft.choose(.club)
-            desk.opening = .placement
+            desk.draft.level = nil
         case "journeys-three":
             desk.draft.choose(.club)
             desk.draft.joins = Placement.trusted(.club)

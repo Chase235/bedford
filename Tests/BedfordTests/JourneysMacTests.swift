@@ -99,7 +99,6 @@ private func ready() async -> AppModel {
         let model = harness.model
         await model.start()
         model.chooseLevel(.club)
-        model.confirmLevel()
         model.skipPlacement()
         #expect(model.journeys.opening == .firstThree)
         model.journeys.draft.swap("rook-endings")
@@ -144,7 +143,6 @@ private func ready() async -> AppModel {
         await model.start()
         #expect(!model.isAvailable(.journeysLevel))
         model.chooseLevel(.club)
-        model.confirmLevel()
         model.skipPlacement()
         await model.setOffJourneys()
         #expect(model.isAvailable(.journeysLevel))
@@ -153,7 +151,6 @@ private func ready() async -> AppModel {
         #expect(model.journeys.draft.level == .club)
         #expect(model.journeys.draft.picks == model.journeys.journal.active)
         model.chooseLevel(.expert)
-        model.confirmLevel()
         model.skipPlacement()
         await model.setOffJourneys()
         #expect(model.journeys.journal.level == .expert)

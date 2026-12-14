@@ -34,11 +34,6 @@ extension AppModel {
         journeys.draft.choose(level)
     }
 
-    func confirmLevel() {
-        guard journeys.draft.level != nil else { return }
-        journeys.opening = .placement
-    }
-
     func skipPlacement() {
         guard let level = journeys.draft.level else { return }
         journeys.draft.joins = Placement.trusted(level)
@@ -405,7 +400,7 @@ extension AppModel {
         if case .placement = lesson.kind {
             if puzzles.wrongMove != nil { return (PuzzleWords.wrongPlain, [LessonWords.next]) }
             switch run.phase {
-            case .solving: return (puzzles.note ?? HintWords.mission(puzzle), [])
+            case .solving: return (puzzles.note ?? HintWords.mission(puzzle, theme: nil), [])
             case .solved: return (PuzzleWords.solved, [LessonWords.next])
             case .shown: return (PuzzleWords.solved, [LessonWords.next])
             }
@@ -426,7 +421,7 @@ extension AppModel {
         switch run.phase {
         case .solving:
             let goal = lessonGoal(lesson)
-            let status = lesson.hint ?? puzzles.note ?? goal?.mission(puzzle.solver) ?? HintWords.mission(puzzle)
+            let status = lesson.hint ?? puzzles.note ?? goal?.mission(puzzle.solver) ?? HintWords.mission(puzzle, theme: lesson.named ? lesson.theme : nil)
             if puzzles.wrongMove != nil { return (status, [.takeBack, .answer]) }
             return (status, lesson.rung == .line || goal != nil ? [.answer] : [LessonWords.hint, .answer])
         case .solved:

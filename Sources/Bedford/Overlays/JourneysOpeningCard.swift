@@ -2,34 +2,60 @@ import AppKit
 import Design
 import Journeys
 
-/// The opening's words, approved by Chase on 2026-12-12 (`state/2026-12-12-journeys-opening-words.md`).
+/// The opening's words, approved by Chase on 2026-12-12 (`state/2026-12-12-journeys-opening-words.md`) and tightened
+/// after the persona walkthroughs of 2026-12-13.
 enum OpeningWords {
     static let levelTitle = "How’s your chess these days?"
     static let levelLine = "Pick the closest. It sets where each journey begins, and you can change your mind later."
-    static let levelButton = "That’s me"
+    /// The page header over the ten puzzles on the puzzle board.
     static let placementTitle = "Find your starting square"
-    static let placementLichess = "Bedford ported your puzzle rating over from Lichess."
     static func placementFigure(_ games: Int) -> String {
         "Lichess puzzle rating, earned over \(games) \(games == 1 ? "puzzle" : "puzzles")"
     }
     static let placementBody =
-        "Ten puzzles find your place in each journey, so you never sit through what you already know. Five minutes or so, and your rating will not change in this journey."
+        "Ten puzzles, about five minutes. They find your place in each journey so you skip what you already know, and your puzzle rating stays put."
     static let play = "Play the ten puzzles"
     static let skip = "Skip ahead, trust my answer"
     static let threeTitle = "Three to start you off"
     static func threeLine(_ level: Level) -> String {
-        "Picked for \(level.name.lowercased()) players. You can play up to three journeys at a time."
+        "Picked for \(level.name.lowercased()) players, three at a time. Swap any you’ve already walked."
     }
     static let swap = "Swap it"
     static let reviewTime = "A few minutes of review each day"
     static let reviewNote =
         "The positions that got away come back, spaced out on purpose. All three journeys share this one daily slot, so review never piles up."
     static let setOff = "Set off"
-    static func page(_ stage: OpeningStage) -> String {
-        switch stage {
-        case .level: "1 of 3"
-        case .placement: "2 of 3"
-        case .firstThree: "3 of 3"
+    static func page(_ step: Int) -> String { "\(step) of 3" }
+}
+
+/// Three segments for the opening's three parts: the level, the ten puzzles, the first three journeys. Those done
+/// and the one underway are filled.
+final class OpeningSteps: NSView {
+    var ink = OverlayInk() { didSet { if ink != oldValue { needsDisplay = true } } }
+    var step = 1 {
+        didSet {
+            needsDisplay = true
+            setAccessibilityValue(OpeningWords.page(step))
+        }
+    }
+    static let size = CGSize(width: 3 * 28 + 2 * 4, height: 4)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.progressIndicator)
+        setAccessibilityValue(OpeningWords.page(step))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for segment in 0..<3 {
+            let rect = CGRect(x: CGFloat(segment) * 32, y: (bounds.height - 4) / 2, width: 28, height: 4)
+            ink.ns(segment < step ? .text : .hairlineActive).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
         }
     }
 }
@@ -150,13 +176,14 @@ final class LevelList: OverlayView {
     }
 }
 
-/// The Journeys opening: the level question, placement, then the first three journeys and the daily review time.
-/// One card, three pages; the placement puzzles themselves run on the puzzle board.
+/// The Journeys opening: the level question with the placement offer, then the first three journeys and the daily
+/// review time. One card, two pages; the placement puzzles themselves run on the puzzle board between them.
 final class JourneysOpeningCard: OverlayCardView, OverlayCard {
     let model: AppModel
     private let levels = LevelList(frame: .zero)
     private let primary = OverlayButton(title: "", style: .solid)
     private let secondary = OverlayButton(title: OpeningWords.skip, style: .outline)
+    private let steps = OpeningSteps(frame: .zero)
     private var swaps: [OverlayButton] = []
     private let minutes: OverlaySegmented
 
@@ -167,11 +194,16 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
             selected: DailyCap.choices.firstIndex(of: model.journeys.draft.minutes) ?? 1)
         super.init(frame: .zero)
         setAccessibilityRole(.group)
-        for view in [levels, primary, secondary, minutes] as [NSView] { addSubview(view) }
+        for view in [levels, primary, secondary, minutes, steps] as [NSView] { addSubview(view) }
         for _ in 0..<3 {
             let swap = OverlayButton(title: OpeningWords.swap, style: .word)
             swaps.append(swap)
             addSubview(swap)
+        }
+        if model.journeys.draft.level == nil, let rating = model.journeys.lichessPuzzles?.rating,
+            (model.journeys.lichessPuzzles?.games ?? 0) > 0
+        {
+            model.chooseLevel(Level(puzzleRating: rating))
         }
         levels.chosen = model.journeys.draft.level
         levels.onChoose = { [weak self] level in
@@ -180,8 +212,10 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
         }
         primary.onPress = { [weak self] in self?.pressPrimary() }
         secondary.onPress = { [weak self] in
-            self?.model.skipPlacement()
-            self?.refresh()
+            guard let self, self.model.journeys.draft.level != nil else { return }
+            self.model.skipPlacement()
+            self.refresh()
+            self.window?.makeFirstResponder(self.primary)
         }
         for (index, swap) in swaps.enumerated() {
             swap.onPress = { [weak self] in
@@ -199,8 +233,7 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
 
     override var tabStops: [NSView] {
         switch stage {
-        case .level: [levels, primary]
-        case .placement: [primary, secondary]
+        case .level: [levels, secondary, primary]
         case .firstThree: swaps + [minutes, primary]
         }
     }
@@ -208,16 +241,14 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
     override func inkDidChange() {
         for button in [primary, secondary] + swaps { button.ink = ink }
         levels.ink = ink
+        steps.ink = ink
         minutes.ink = ink
     }
 
     private func pressPrimary() {
         switch stage {
         case .level:
-            model.confirmLevel()
-            refresh()
-            window?.makeFirstResponder(primary)
-        case .placement:
+            guard model.journeys.draft.level != nil else { return }
             onClose?()
             Task { await model.startPlacement() }
         case .firstThree:
@@ -260,7 +291,7 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
         }
         let draft = model.journeys.draft
         levels.isHidden = stage != .level
-        secondary.isHidden = stage != .placement
+        secondary.isHidden = stage != .level
         minutes.isHidden = stage != .firstThree
         for swap in swaps { swap.isHidden = stage != .firstThree }
 
@@ -268,16 +299,7 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
         case .level:
             title(OpeningWords.levelTitle)
             wrapped(OpeningWords.levelLine)
-            y += OverlayMetrics.sectionGap
-            let height = levels.height(width: inner)
-            if !measuring { levels.frame = CGRect(x: pad, y: y, width: inner, height: height) }
-            y += height
-            primary.title = OpeningWords.levelButton
-            primary.isOn = draft.level != nil
-        case .placement:
-            title(OpeningWords.placementTitle)
             if let rating = model.journeys.lichessPuzzles?.rating, let games = model.journeys.lichessPuzzles?.games, games > 0 {
-                wrapped(OpeningWords.placementLichess)
                 y += OverlayMetrics.sectionGap
                 let figure = OverlayRoles.display
                 let figureWidth = ceil(ink.width(of: String(rating), role: figure)) + OverlayMetrics.columnGap
@@ -289,9 +311,13 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
                 y += OverlayMetrics.paletteHeader
             }
             y += OverlayMetrics.sectionGap
-            wrapped(OpeningWords.placementBody, role: OverlayRoles.body)
+            let height = levels.height(width: inner)
+            if !measuring { levels.frame = CGRect(x: pad, y: y, width: inner, height: height) }
+            y += height + OverlayMetrics.sectionGap
+            wrapped(OpeningWords.placementBody)
             primary.title = OpeningWords.play
-            primary.isOn = true
+            primary.isOn = draft.level != nil
+            secondary.isOn = draft.level != nil
         case .firstThree:
             title(OpeningWords.threeTitle)
             wrapped(OpeningWords.threeLine(draft.level ?? .club))
@@ -334,16 +360,16 @@ final class JourneysOpeningCard: OverlayCardView, OverlayCard {
                 x: pad + inner - buttonWidth - OverlayMetrics.columnGap - skipWidth, y: y, width: skipWidth,
                 height: OverlayMetrics.controlHeight)
         }
-        items.append(
-            DrawnText(
-                text: OpeningWords.page(stage), role: OverlayRoles.label,
-                rect: CGRect(x: pad, y: y, width: 80, height: OverlayMetrics.controlHeight)))
+        if !measuring {
+            steps.step = stage == .level ? 1 : 3
+            steps.frame = CGRect(
+                x: pad, y: y + (OverlayMetrics.controlHeight - 8) / 2, width: OpeningSteps.size.width, height: 8)
+        }
         y += OverlayMetrics.controlHeight + pad
         if !measuring {
             drawn = items
             switch stage {
             case .level: setAccessibilityLabel(OpeningWords.levelTitle)
-            case .placement: setAccessibilityLabel(OpeningWords.placementTitle)
             case .firstThree: setAccessibilityLabel(OpeningWords.threeTitle)
             }
         }

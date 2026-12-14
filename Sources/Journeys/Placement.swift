@@ -38,6 +38,11 @@ public enum Level: Int, Sendable, Hashable, Codable, CaseIterable {
 
     /// Where a puzzle journey begins when placement is skipped.
     var trustedStep: Int { [0, 1, 3, 4, 5][rawValue] }
+
+    /// The closest level to a Lichess puzzle rating, offered as the first answer. The player can pick another.
+    public init(puzzleRating rating: Int) {
+        self = Level.allCases.min { abs(Double(rating) - $0.rating) < abs(Double(rating) - $1.rating) } ?? .club
+    }
 }
 
 /// Ten fixed-difficulty puzzles that find where each puzzle journey begins. They move the theme estimates but never
@@ -98,12 +103,15 @@ public enum Placement {
         return out
     }
 
-    /// Where each journey begins when the player skips placement and trusts their own answer.
+    /// Where each journey begins when the player skips placement and trusts their own answer. A trusted answer never
+    /// skips a step that puzzles cannot test, such as a played-out ending, so no one starts past the lessons they
+    /// never saw.
     public static func trusted(_ level: Level) -> [String: Int] {
         var out: [String: Int] = [:]
         for journey in Catalog.all {
             let steps = probeable(journey)
-            out[journey.id] = steps.isEmpty ? 0 : min(level.trustedStep, steps.last!)
+            let untested = journey.steps.indices.first { journey.steps[$0].themes.isEmpty && journey.steps[$0].id != "mix" }
+            out[journey.id] = steps.isEmpty ? 0 : min(level.trustedStep, steps.last!, untested ?? .max)
         }
         return out
     }

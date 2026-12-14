@@ -16,6 +16,12 @@ struct Lesson: Sendable, Hashable {
 
     var kind: Kind
     var parts: [Part] = []
+
+    /// A step names its idea above the board. Review and placement test the eye, so they name only the side.
+    var named: Bool {
+        guard case .step = kind else { return false }
+        return !parts.indices.contains(part) || parts[part] != .mix
+    }
     var part = 0
     /// The puzzle within the part, the concept position, or the review item.
     var at = 0
@@ -63,11 +69,11 @@ enum LessonWords {
     static let done = PuzzleAction(id: "lesson.done", title: "Done for today")
     static func nextUp(_ name: String) -> PuzzleAction { PuzzleAction(id: "lesson.nextup", title: "Next up, \(name)") }
 
-    static let review = "Today's review"
+    static let review = "Today’s review"
     static let underway = "Underway"
     static let all = "All journeys"
     static let allLine = "Five journeys, from the first tactic to the last pawn"
-    static let jump = "Jump to any step you like. It counts once you clear its round with the labels torn off."
+    static let jump = "Jump to any step you like. It becomes yours once you clear it in the mixed round, where nothing wears a name."
 
     static func tally(clean: Int, counted: Int, passed: Bool) -> String {
         let tally = "\(clean) of \(counted) on the first try."
@@ -77,7 +83,7 @@ enum LessonWords {
     static func reviewCaption(_ count: Int) -> String { "about \(count) min" }
 }
 
-enum OpeningStage: Sendable, Hashable { case level, placement, firstThree }
+enum OpeningStage: Sendable, Hashable { case level, firstThree }
 
 /// The answers gathered across the opening card's three pages, kept until "Set off".
 struct OpeningDraft: Sendable, Hashable {

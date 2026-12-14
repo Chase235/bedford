@@ -49,10 +49,11 @@ struct SentenceTests {
 }
 
 @Suite struct MissionTests {
-    @Test func namesWhatTheLineWins() throws {
+    @Test func namesTheStepsIdeaAndNothingElseWithout() throws {
         let set = try JourneyPuzzles.bundled()
         let fork = try set.puzzle(id: "PpKgk")
-        #expect(HintWords.mission(fork) == "Black to move. The queen is yours for the taking.")
+        #expect(HintWords.mission(fork, theme: "fork") == "Black to move. Find the fork.")
+        #expect(HintWords.mission(fork, theme: nil) == "Black to move. Take what the position gives.")
         #expect(HintWords.reason(puzzle: fork, ply: 1) == "The knight on d5 hits the king and the queen.")
     }
 }
